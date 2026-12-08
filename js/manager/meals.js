@@ -263,7 +263,7 @@ function renderBazar(el) {
           <input type="date" class="input" id="bazar-date" value="${today()}" data-on-change="loadBazarDate()"/>
           ${entDateChips("bazar-date", "loadBazarDate()")}
         </div>
-        <div class="ent-pills"><span class="ent-pill ent-g">Day total <b id="bazar-tot">৳0</b></span></div>
+        <div class="ent-pills">${bazarScanButton("mgr")}<span class="ent-pill ent-g">Day total <b id="bazar-tot">৳0</b></span></div>
       </div>
       <div class="ent-grid ent-grid-bz" id="bazar-grid"></div>
       <div class="ent-foot">

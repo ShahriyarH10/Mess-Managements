@@ -27,5 +27,8 @@ supabase/.branches/
 # Node (if tooling is added later)
 node_modules/
 
+# Receipt training data export (scripts/export-receipt-dataset.mjs): private photos, never commit
+receipt-dataset/
+
 # Logs
 *.log

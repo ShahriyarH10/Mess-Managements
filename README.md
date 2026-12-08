@@ -387,11 +387,15 @@ MessManager-v6/
     ├── member-payments.sql                 # member_payments table for Give Payment requests
     ├── receipts.sql                        # adds source / created_by to member_payments (manager receipts, links)
     ├── member-photos.sql                   # adds members.photo (160×160 JPEG data URL)
+    ├── receipt-scans.sql                   # daily limits for the scan-receipt function
+    ├── receipt-training.sql                # opt-in receipt photos + labels for fine-tuning (private bucket)
     ├── security-lockdown.sql               # Real per-mess RLS — run after mm-auth is live (see Security)
     ├── rls-policies.sql                    # Old, incomplete RLS draft — superseded, don't run
     └── functions/
         ├── mm-auth/
         │   └── index.ts                   # Edge Function: server sign-in, create mess, change password
+        ├── scan-receipt/
+        │   └── index.ts                   # Edge Function: reads a bazar receipt photo (Claude API)
         └── sign-session-jwt/
             └── index.ts                   # Retired (answers 410) — deploy or delete it
 ```
@@ -553,6 +557,42 @@ The route guards are a UX layer. In live mode real enforcement is Supabase RLS (
 | Table | Purpose |
 |---|---|
 | `member_payments` | A member's payment request — `member_id`, `month_key`, `amount`, `status` (pending/confirmed/rejected), `split` (JSONB), `still_due`, `receipt_no`, `confirmed_by` |
+
+---
+
+## Bazar receipt scanning
+
+Managers (**Bazar Entry**) and members (**Bazar Log**) can press **Scan receipt**, pick a photo of a shop receipt or a handwritten bazar list (Bangla or English), check and edit what was read (items, total, date, who paid), and save. Nothing is saved until they press **Save bazar**. The amount is added to, or replaces, that member's bazar for the day. The item list is kept in the audit log. The photo is stored only if the user ticks **Share this photo to help improve scanning** (see below).
+
+The photo is read by the `scan-receipt` Edge Function using the Claude API. To turn it on:
+
+1. Run `supabase/receipt-scans.sql` (one empty table, used for the daily limits: 30 scans per member and 150 per mess every 24 hours).
+2. Deploy the function: `supabase functions deploy scan-receipt --no-verify-jwt`
+3. Dashboard → Edge Functions → Secrets: add `ANTHROPIC_API_KEY` (from console.anthropic.com). It also uses `MM_JWT_SECRET`, which is already set for `mm-auth`.
+
+The function only accepts the signed session token from `mm-auth`, so `mm-auth` (Security Step 1) must be deployed first. In the sandbox (`#/demo`), scanning shows a sample reading and makes no network call.
+
+### Training data for a custom model (opt-in)
+
+To fine-tune your own Bangla receipt model, the review window has a **Share this photo to help improve scanning** checkbox. It's off by default and each device remembers the user's choice. When it's ticked and the bazar is saved:
+
+- the photo (JPEG, ≤ 1600 px) goes to the private Storage bucket `receipt-training`;
+- the details **as the user corrected them** (the training label) and what the AI first read go to the `receipt_training` table.
+
+Only the Edge Function and the export script (service role) can read either one; browsers have no access. Limit: 60 shared photos per member per day.
+
+Setup: run `supabase/receipt-training.sql` (one table and one private bucket), then redeploy `scan-receipt`.
+
+Export a dataset (Node 18+, nothing to install). Keep the service role key out of git:
+
+```bash
+SUPABASE_URL=https://<project>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service role key> \
+  node scripts/export-receipt-dataset.mjs --out receipt-dataset --test 0.15
+```
+
+This writes `receipt-dataset/images/`, `train.jsonl`, `test.jsonl` and `manifest.json`, in the chat format Hugging Face TRL / Unsloth use for vision models such as Qwen2.5-VL. The split is by person, so one person's handwriting is never in both train and test. `test.jsonl` also carries the AI's first reading (`baseline`) to compare a fine-tuned model against. Re-running only downloads new photos. `receipt-dataset/` is in `.gitignore`.
+
+To remove someone's shared photos, see the bottom of `supabase/receipt-training.sql`.
 
 ---
 

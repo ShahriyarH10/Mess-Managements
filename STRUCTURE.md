@@ -9,6 +9,7 @@ mess-manager/
 ├── assets/                       ← favicon, self-hosted fonts
 ├── vendor/supabase.min.js        ← vendored SDK, loaded only in live builds
 ├── tests/                        ← browser smoke test (smoke.html + smoke.js)
+├── scripts/export-receipt-dataset.mjs ← exports opt-in receipt photos + labels as a fine-tuning dataset (Node)
 ├── docs/screenshots/             ← images used by the README
 │
 ├── css/
@@ -35,6 +36,7 @@ mess-manager/
     │   ├── member-keys.js        ← stores member records by member id; pages keep using names
     │   ├── helpers.js            ← Utils (fmtTk, round2, today…), theme, session, modal, toast
     │   ├── icons.js              ← ic(name): the app-wide inline-SVG icon set (no emoji)
+    │   ├── bazar-scan.js         ← Scan receipt button + review modal (both roles; loaded with the shared group)
     │   ├── db.js                 ← All Supabase query functions (meals, bazar, rent, util, members…)
     │   ├── auth.js               ← Login, create mess (via mm-auth), logout, bootApp
     │   └── nav.js                ← Nav icons, sidebar build, mobile drawer, page routing
