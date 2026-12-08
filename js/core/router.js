@@ -116,7 +116,13 @@ const Router = (() => {
     if (currentUser.memberId) {
       try {
         const { data: fresh } = await getClient().from("members").select("role,name,username").eq("id", currentUser.memberId).maybeSingle();
-        if (!fresh) { clearSession(); resetShell(); go(MM_MODE === "demo" ? "demo" : "login", true); return false; }
+        // No row: the member was removed, or the database revoked this session (password
+        // changed or reset, role changed) — security-hardening.sql. Sign in again.
+        if (!fresh) {
+          clearSession(); resetShell(); go(MM_MODE === "demo" ? "demo" : "login", true);
+          if (MM_MODE !== "demo") setTimeout(() => toast("Your session has ended — please sign in again.", "error"), 50);
+          return false;
+        }
         const tokenRole = MM_MODE === "live" ? _tokenClaims()?.app_role : null;
         if (fresh.role !== currentUser.role || (tokenRole && fresh.role !== tokenRole)) {
           // the session token carries the old role — the database would keep enforcing it

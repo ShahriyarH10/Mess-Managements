@@ -28,8 +28,12 @@ const CORS = {
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const TTL_SECONDS = 60 * 60 * 24 * 30;      // 30 days, same as the app's SESSION_TTL_MS
-const MAX_FAILS = 5, WINDOW_MIN = 15;
+const TTL_SECONDS = 60 * 60 * 24 * 7;       // 7 days, same as the app's SESSION_TTL_MS
+// Lockout is per (address, username) so a stranger can't lock someone else out;
+// a much higher per-username ceiling still stops a spread-out guessing attack.
+const MAX_FAILS = 5, MAX_FAILS_USER = 50, WINDOW_MIN = 15;
+const MIN_PASSWORD = 8;
+const PBKDF2_ITER = 600_000;               // OWASP 2023 for PBKDF2-SHA256
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -43,12 +47,18 @@ const enc = new TextEncoder();
 const toHex = (b: Uint8Array) => Array.from(b).map(x => x.toString(16).padStart(2, "0")).join("");
 const fromHex = (h: string) => new Uint8Array(h.match(/.{2}/g)!.map(x => parseInt(x, 16)));
 
-async function hashPassword(plain: string, saltHex?: string): Promise<string> {
-  const salt = saltHex ? fromHex(saltHex) : crypto.getRandomValues(new Uint8Array(16));
+// Formats: "pbkdf2:<iter>:<salt>:<hash>" (current) and "pbkdf2:<salt>:<hash>" (100k, written by
+// older servers and by the browser when a manager adds or resets a member). Anything that
+// isn't the current format is re-hashed on the next successful sign-in.
+async function derive(plain: string, salt: Uint8Array, iterations: number) {
   const key = await crypto.subtle.importKey("raw", enc.encode(plain), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" }, key, 256);
-  return `pbkdf2:${toHex(salt)}:${toHex(new Uint8Array(bits))}`;
+  return toHex(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256)));
 }
+async function hashPassword(plain: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2:${PBKDF2_ITER}:${toHex(salt)}:${await derive(plain, salt, PBKDF2_ITER)}`;
+}
+const isCurrentHash = (stored: string) => stored.startsWith(`pbkdf2:${PBKDF2_ITER}:`);
 function safeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -57,7 +67,16 @@ function safeEqual(a: string, b: string) {
 }
 async function verifyPassword(plain: string, stored: string | null): Promise<boolean> {
   if (!stored) return false;
-  if (stored.startsWith("pbkdf2:")) return safeEqual(await hashPassword(plain, stored.split(":")[1]), stored);
+  if (stored.startsWith("pbkdf2:")) {
+    const parts = stored.split(":");
+    if (parts.length === 4) {
+      const iter = Number(parts[1]);
+      if (!Number.isInteger(iter) || iter < 100_000 || iter > 5_000_000) return false;
+      return safeEqual(await derive(plain, fromHex(parts[2]), iter), parts[3]);
+    }
+    if (parts.length === 3) return safeEqual(await derive(plain, fromHex(parts[1]), 100_000), parts[2]);
+    return false;
+  }
   // legacy unsalted SHA-256 (upgraded to PBKDF2 on the next successful sign-in)
   const legacy = toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(plain))));
   return safeEqual(legacy, stored);
@@ -81,22 +100,24 @@ async function signToken(claims: Record<string, unknown>) {
 async function verifyToken(token: string): Promise<Record<string, any> | null> {
   const [h, p, s] = token.split(".");
   if (!h || !p || !s) return null;
-  const sig = Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-  const ok = await crypto.subtle.verify("HMAC", await hmacKey(), sig, enc.encode(`${h}.${p}`));
-  if (!ok) return null;
-  const claims = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
-  return claims.exp > Date.now() / 1000 ? claims : null;
+  try {
+    const sig = Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+    const ok = await crypto.subtle.verify("HMAC", await hmacKey(), sig, enc.encode(`${h}.${p}`));
+    if (!ok) return null;
+    const claims = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
+    return claims.exp > Date.now() / 1000 ? claims : null;
+  } catch { return null; }
 }
 
 /* ── Rate limiting (auth_attempts: key, ok, created_at) ── */
 // If auth_attempts doesn't exist yet (supabase/auth-attempts.sql not run), sign-in still
 // works — just without rate limiting — instead of failing for everyone.
-async function tooManyFailures(key: string) {
+async function tooManyFailures(key: string, max = MAX_FAILS) {
   const since = new Date(Date.now() - WINDOW_MIN * 60000).toISOString();
   const { count, error } = await db.from("auth_attempts").select("id", { count: "exact", head: true })
     .eq("key", key).eq("ok", false).gte("created_at", since);
   if (error) { console.warn("[mm-auth] rate limiting off:", error.message); return false; }
-  return (count ?? 0) >= MAX_FAILS;
+  return (count ?? 0) >= max;
 }
 async function recordAttempt(key: string, ok: boolean) {
   const { error } = await db.from("auth_attempts").insert({ key, ok });
@@ -110,12 +131,24 @@ const sessionFor = async (m: any, mess: any) => ({
 });
 const clean = (v: unknown, max = 80) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 
+/* The caller's address. Supabase's edge proxy appends the real client address to
+   x-forwarded-for, so take the LAST hop (earlier ones can be supplied by the client). */
+function clientIp(req: Request) {
+  const direct = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip");
+  if (direct) return direct.trim();
+  const hops = (req.headers.get("x-forwarded-for") || "").split(",").map(s => s.trim()).filter(Boolean);
+  return hops[hops.length - 1] || "anon";
+}
+
 /* ── Actions ── */
-async function login(body: any) {
+async function login(body: any, ip: string) {
   const username = clean(body.username, 40), password = String(body.password ?? "");
-  if (!username || !password) return json({ error: "Enter username and password." }, 400);
-  const key = "login:" + username.toLowerCase();
-  if (await tooManyFailures(key)) return json({ error: `Too many failed attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
+  if (!username || !password || password.length > 256) return json({ error: "Enter username and password." }, 400);
+  const userKey = "login:" + username.toLowerCase();
+  const key = userKey + "@" + ip;
+  if (await tooManyFailures(key) || await tooManyFailures(userKey, MAX_FAILS_USER)) {
+    return json({ error: `Too many failed attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
+  }
 
   // Usernames are unique per mess; try every match so two messes can't lock each other out.
   const { data: rows, error } = await db.from("members").select("*, messes(*)").ilike("username", username);
@@ -125,7 +158,7 @@ async function login(body: any) {
     if (!(await verifyPassword(password, m.password))) continue;
     // Removed members are archived (left_at set), never deleted — they can't sign in
     if (m.left_at) { archived = true; continue; }
-    if (!String(m.password).startsWith("pbkdf2:")) {
+    if (!isCurrentHash(String(m.password))) {
       await db.from("members").update({ password: await hashPassword(password) }).eq("id", m.id);
     }
     await recordAttempt(key, true);
@@ -137,6 +170,7 @@ async function login(body: any) {
     return json({ error: "This account was removed from the mess. Ask the manager to restore it." }, 403);
   }
   await recordAttempt(key, false);
+  await recordAttempt(userKey, false);
   return json({ error: "Invalid username or password." }, 401);
 }
 
@@ -145,7 +179,7 @@ async function createMess(body: any, ip: string) {
   const location = clean(body.location), password = String(body.password ?? "");
   if (!messName || !name) return json({ error: "Mess name and your name are required." }, 400);
   if (!/^[a-zA-Z0-9_.-]{3,40}$/.test(username)) return json({ error: "Username must be 3–40 letters, numbers, _ . or -." }, 400);
-  if (password.length < 6) return json({ error: "Password must be at least 6 characters." }, 400);
+  if (password.length < MIN_PASSWORD || password.length > 256) return json({ error: `Password must be at least ${MIN_PASSWORD} characters.` }, 400);
   // at most 5 new messes per address per 15 minutes (each create counts as an attempt)
   const key = "create:" + ip;
   if (await tooManyFailures(key)) return json({ error: "Too many attempts — try again later." }, 429);
@@ -166,16 +200,21 @@ async function changePassword(body: any, auth: string | null) {
   const claims = auth ? await verifyToken(auth.replace(/^Bearer\s+/i, "")) : null;
   if (!claims?.member_id) return json({ error: "Please sign in again." }, 401);
   const current = String(body.current ?? ""), next = String(body.next ?? "");
-  if (next.length < 6) return json({ error: "New password must be at least 6 characters." }, 400);
+  if (next.length < MIN_PASSWORD || next.length > 256) return json({ error: `New password must be at least ${MIN_PASSWORD} characters.` }, 400);
   if (next === current) return json({ error: "New password must be different from the current one." }, 400);
   const key = "pw:" + claims.member_id;
   if (await tooManyFailures(key)) return json({ error: `Too many attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
-  const { data: m } = await db.from("members").select("id, password").eq("id", claims.member_id).maybeSingle();
-  if (!m || !(await verifyPassword(current, m.password))) { await recordAttempt(key, false); return json({ error: "Current password is incorrect." }, 401); }
+  const { data: m } = await db.from("members").select("id, mess_id, name, username, role, left_at, password")
+    .eq("id", claims.member_id).maybeSingle();
+  if (!m || m.left_at || m.mess_id !== claims.mess_id) return json({ error: "Please sign in again." }, 401);
+  if (!(await verifyPassword(current, m.password))) { await recordAttempt(key, false); return json({ error: "Current password is incorrect." }, 401); }
+  // Changing the password ends every other session (security-hardening.sql bumps
+  // members.session_valid_after), so hand this device a fresh token.
   const { error } = await db.from("members").update({ password: await hashPassword(next) }).eq("id", m.id);
   if (error) return json({ error: "Could not save the new password." }, 500);
   await recordAttempt(key, true);
-  return json({ ok: true });
+  const { password: _drop, left_at: _l, ...member } = m;
+  return json({ ok: true, token: (await sessionFor(member, null)).token });
 }
 
 Deno.serve(async (req) => {
@@ -185,8 +224,8 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid request" }, 400); }
   try {
     switch (body?.action) {
-      case "login":           return await login(body);
-      case "create_mess":     return await createMess(body, (req.headers.get("x-forwarded-for") || "anon").split(",")[0].trim());
+      case "login":           return await login(body, clientIp(req));
+      case "create_mess":     return await createMess(body, clientIp(req));
       case "change_password": return await changePassword(body, req.headers.get("authorization"));
       default:                return json({ error: "Unknown action" }, 400);
     }

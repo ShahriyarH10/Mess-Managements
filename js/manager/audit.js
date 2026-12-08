@@ -123,7 +123,7 @@ async function loadAuditEntries(reset = false) {
     if (sm) sm.innerHTML = `<div class="au-sum">
       <span class="au-total"><b>${all.length}${(data || []).length >= 60 ? "+" : ""}</b> change${all.length === 1 ? "" : "s"}</span>
       ${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, n]) =>
-        `<button class="ml-chip au-cat au-c-${k}${cur === k ? " on" : ""}" data-on-click="filterAuditCategory('${escapeHtml(k)}')">${escapeHtml(catLabel[k] || k)} <b>${n}</b></button>`).join("")}
+        `<button class="ml-chip au-cat au-c-${cssSlug(k)}${cur === k ? " on" : ""}" data-entity="${escapeHtml(k)}" data-on-click="filterAuditCategory(this.dataset.entity)">${escapeHtml(catLabel[k] || k)} <b>${n}</b></button>`).join("")}
     </div>`;
 
     // ⑤ Group by day
@@ -144,12 +144,12 @@ async function loadAuditEntries(reset = false) {
         const timeStr = new Date(e.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
         const mIdx = members.findIndex(m => m.name === e.actor_name);
         const col = avatarCol(Math.max(0, mIdx));
-        return `<div class="au-item au-${e.action || "update"}">
+        return `<div class="au-item au-${cssSlug(e.action || "update")}">
           <span class="au-dot"></span>
           <span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFaceByName(e.actor_name)}</span>
           <div class="au-body">
-            <div class="au-line"><b>${escapeHtml(e.actor_name)}</b> <span class="au-act">${actionWord[e.action] || e.action}</span> · ${escapeHtml(e.summary)}</div>
-            <div class="au-meta"><span class="au-cat-tag au-c-${escapeHtml(e.entity)}">${escapeHtml(catLabel[e.entity] || e.entity)}</span>${e.entity_id ? `<span>${escapeHtml(e.entity_id)}</span>` : ""}</div>
+            <div class="au-line"><b>${escapeHtml(e.actor_name)}</b> <span class="au-act">${actionWord[e.action] || escapeHtml(e.action)}</span> · ${escapeHtml(e.summary)}</div>
+            <div class="au-meta"><span class="au-cat-tag au-c-${cssSlug(e.entity)}">${escapeHtml(catLabel[e.entity] || e.entity)}</span>${e.entity_id ? `<span>${escapeHtml(e.entity_id)}</span>` : ""}</div>
           </div>
           <span class="au-time">${timeStr}</span>
         </div>`;

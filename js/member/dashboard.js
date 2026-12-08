@@ -882,7 +882,7 @@ function openChangePasswordModal(memberId) {
     </div>
     <div class="field">
       <label>New password *</label>
-      <input type="password" class="input" id="cp-new" placeholder="Min 6 characters" autocomplete="new-password"/>
+      <input type="password" class="input" id="cp-new" placeholder="Min 8 characters" autocomplete="new-password"/>
     </div>
     <div class="field">
       <label>Confirm new password *</label>
@@ -907,7 +907,7 @@ async function doChangePassword(memberId) {
   errEl.style.display = "none";
 
   if (!currentPw)               return showErr("Enter your current password.");
-  if (!newPw || newPw.length < 6) return showErr("New password must be at least 6 characters.");
+  if (!newPw || newPw.length < 8) return showErr("New password must be at least 8 characters.");
   if (newPw !== confirmPw)       return showErr("New passwords do not match.");
   if (newPw === currentPw)       return showErr("New password must be different from current.");
 
@@ -915,6 +915,9 @@ async function doChangePassword(memberId) {
     const r = await mmAuth("change_password", { current: currentPw, next: newPw }, _getSessionToken());
     if (!r.unavailable) {
       if (r.error) return showErr(r.error);
+      // The server ends every other session on a password change and sends this
+      // device a fresh token — store it before making any more requests.
+      if (r.token) saveSession(currentUser, currentMess, r.token);
     } else {
       // Fallback (sandbox, or before mm-auth is deployed). The old check re-hashed with a NEW
       // random salt, so it never matched — compare with the stored salt instead.

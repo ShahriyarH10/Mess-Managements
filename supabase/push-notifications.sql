@@ -1,5 +1,7 @@
 -- ============================================================
 --  Push notifications — schema + delivery trigger
+--  ⚠ After running this, re-run security-hardening.sql: it replaces tg_send_push
+--    with a version that sends the PUSH_HOOK_SECRET (send-push now requires it).
 --  Run against the SHARED Supabase project. Dashboard → SQL Editor → Run.
 -- ============================================================
 

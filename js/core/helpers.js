@@ -68,6 +68,10 @@ function escapeHtml(v) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/* A value safe to put inside a class name: letters, digits, _ and - only.
+   (Audit rows are written by members, so their fields must never shape markup.) */
+function cssSlug(v) { return String(v ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40); }
+
 function sanitize(v) {
   if (Array.isArray(v)) return v.map(sanitize);
   if (v && typeof v === "object") {
@@ -709,7 +713,7 @@ function avFace(id, name) {
 /* Same, looked up by display name (audit log actors, etc.). */
 function avFaceByName(name) {
   const m = (typeof members !== "undefined" ? members : []).find(x => x.name === name);
-  return m ? avFace(m.id, m.name) : initials(name || "?");
+  return m ? avFace(m.id, m.name) : escapeHtml(initials(String(name || "?")));
 }
 
 /* Inline background/foreground for a member's avatar circle, by name. */

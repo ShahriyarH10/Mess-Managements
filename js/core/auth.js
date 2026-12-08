@@ -54,7 +54,7 @@ async function doCreateMess() {
   if (!myName)   { showCreateError("Your name is required."); return; }
   if (!username) { showCreateError("Username is required."); return; }
   if (username.length < 3) { showCreateError("Username must be at least 3 characters."); return; }
-  if (!password || password.length < 6) { showCreateError("Password must be at least 6 characters."); return; }
+  if (!password || password.length < 8) { showCreateError("Password must be at least 8 characters."); return; }
   const btn = document.getElementById("cm-btn");
   btn.disabled = true; btn.textContent = "Creating…";
   try {

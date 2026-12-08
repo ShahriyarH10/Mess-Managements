@@ -136,7 +136,7 @@ function hexToBytes(hex) {
    (sessionStorage copy removed — shared devices
     should always sign out explicitly)
 ═══════════════════════════════════════════ */
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // matches mm-auth's TTL_SECONDS
 
 /* ═══════════════════════════════════════════
    LOGIN RATE LIMITING CONSTANTS

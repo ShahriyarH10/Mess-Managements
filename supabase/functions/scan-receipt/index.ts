@@ -216,6 +216,8 @@ Deno.serve(async (req) => {
     ? body.today : new Date().toISOString().slice(0, 10);
 
   // 3. Daily limits (each scan costs money). Counted before the call, so failed scans count too.
+  // Record the scan BEFORE counting, so parallel requests can't all slip under the limit.
+  await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId });
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const [mine, mess] = await Promise.all([
     db.from("receipt_scans").select("id", { count: "exact", head: true }).eq("member_id", memberId).gte("created_at", since),
@@ -225,9 +227,8 @@ Deno.serve(async (req) => {
     console.error("scan-receipt: limit check failed", mine.error?.message || mess.error?.message);
     return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
   }
-  if ((mine.count ?? 0) >= PER_MEMBER_PER_DAY) return json({ error: `You've scanned ${PER_MEMBER_PER_DAY} receipts today. Enter this one by hand or try tomorrow.` }, 429);
-  if ((mess.count ?? 0) >= PER_MESS_PER_DAY) return json({ error: "Your mess has reached today's receipt-scan limit. Enter this one by hand." }, 429);
-  await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId });
+  if ((mine.count ?? 0) > PER_MEMBER_PER_DAY) return json({ error: `You've scanned ${PER_MEMBER_PER_DAY} receipts today. Enter this one by hand or try tomorrow.` }, 429);
+  if ((mess.count ?? 0) > PER_MESS_PER_DAY) return json({ error: "Your mess has reached today's receipt-scan limit. Enter this one by hand." }, 429);
 
   // 4. Read the receipt
   try {

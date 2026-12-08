@@ -303,7 +303,7 @@ async function addMember() {
   if (!d.name) { toast("Name required", "error"); return; }
   if (!d.username) { toast("Username required", "error"); return; }
   if (!d.password) { toast("Password required", "error"); return; }
-  if (d.password.length < 6) { toast("Password must be at least 6 characters", "error"); return; }
+  if (d.password.length < 8) { toast("Password must be at least 8 characters", "error"); return; }
   if (members.find(m => _sameName(_decodeName(m.name), d.name))) { toast(`There's already a member called "${d.name}" — add a surname or initial`, "error"); return; }
   if (members.find(m => _sameName(_decodeName(m.username), d.username))) { toast("Username taken", "error"); return; }
   // Former members keep their name and username, so a rejoining member is restored, not re-added
@@ -326,7 +326,7 @@ async function updateMember(id) {
   if (members.find(m => m.id !== id && _sameName(_decodeName(m.username), d.username))) { toast("Username taken", "error"); return; }
   if (formerMembers.find(m => _sameName(_decodeName(m.name), d.name))) { toast(`A former member is called "${d.name}" — use a different name`, "error"); return; }
   if (formerMembers.find(m => _sameName(_decodeName(m.username), d.username))) { toast("Username belongs to a former member", "error"); return; }
-  if (d.password && d.password.length < 6) { toast("Password must be at least 6 characters", "error"); return; }
+  if (d.password && d.password.length < 8) { toast("Password must be at least 8 characters", "error"); return; }
   const renamed = oldName !== d.name;
   try {
     if (d.password) { d.password = await hashPassword(d.password); } else { delete d.password; }
@@ -455,26 +455,29 @@ function openManagerResetPasswordModal(memberId) {
   const member = members.find(m => m.id === memberId);
   if (!member) { toast("Member not found", "error"); return; }
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">${ic("key")} Reset Password — ${member.name}</div>
+    <div class="modal-title">${ic("key")} Reset Password — ${escapeHtml(member.name)}</div>
     <div class="modal-sub">Set a new password for this member.</div>
-    <div class="field"><label>New password *</label><input type="password" class="input" id="mrp-new" placeholder="Min 6 characters" autocomplete="new-password"/></div>
+    <div class="field"><label>New password *</label><input type="password" class="input" id="mrp-new" placeholder="Min 8 characters" autocomplete="new-password"/></div>
     <div class="field"><label>Confirm new password *</label><input type="password" class="input" id="mrp-confirm" placeholder="Repeat new password" autocomplete="new-password"/></div>
     <div id="mrp-error" style="display:none;color:var(--red);font-size:13px;margin-bottom:8px"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button>
-      <button class="btn btn-primary" data-on-click="doManagerResetPassword('${memberId}', '${member.name}')">Set new password</button>
+      <button class="btn btn-primary" data-member-id="${escapeHtml(memberId)}" data-on-click="doManagerResetPassword(this.dataset.memberId)">Set new password</button>
     </div>`;
   openModal();
 }
 
-async function doManagerResetPassword(memberId, memberName) {
+async function doManagerResetPassword(memberId) {
   if (!requireManager("doManagerResetPassword")) return;
+  // Only the id travels through the click handler; the name is looked up here.
+  const memberName = members.find(m => m.id === memberId)?.name;
+  if (!memberName) { toast("Member not found", "error"); return; }
   const newPw = document.getElementById("mrp-new")?.value;
   const confirmPw = document.getElementById("mrp-confirm")?.value;
   const errEl = document.getElementById("mrp-error");
   const showErr = (msg) => { errEl.style.display = "block"; errEl.textContent = msg; };
   errEl.style.display = "none";
-  if (!newPw || newPw.length < 6) return showErr("Password must be at least 6 characters.");
+  if (!newPw || newPw.length < 8) return showErr("Password must be at least 8 characters.");
   if (newPw !== confirmPw) return showErr("Passwords do not match.");
   try {
     const newHash = await hashPassword(newPw);
