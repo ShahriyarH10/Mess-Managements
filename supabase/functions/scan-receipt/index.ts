@@ -21,10 +21,12 @@
 // The photo is sent to Anthropic's API and is not stored anywhere by the app.
 //
 // DEPLOY:   supabase functions deploy scan-receipt --no-verify-jwt
-//           (the token is a custom mm-auth JWT, checked below with MM_JWT_SECRET)
+//           (the token is a custom mm-auth JWT, checked below)
 // SECRETS (Dashboard → Edge Functions → Secrets):
 //   ANTHROPIC_API_KEY  = your Claude API key (console.anthropic.com)
 //   MM_JWT_SECRET      = already set for mm-auth (the same value)
+//   MM_JWT_PRIVATE_JWK = the same value as for mm-auth, if it signs with ES256
+//   MM_ALLOWED_ORIGINS = optional, the same value as for mm-auth (see withCors)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided to edge functions automatically.
 // Run supabase/receipt-scans.sql (and receipt-training.sql for sharing) once before deploying.
 
@@ -35,7 +37,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
    Kept IDENTICAL in mm-auth/index.ts and scan-receipt/index.ts (each function must be one
    self-contained file: the Dashboard editor deploys index.ts alone, without ../_shared).
    Checks a token the same way the database does (mm_session_ok + revoked_sessions):
-   HS256 signature with MM_JWT_SECRET and not expired; the member still exists in the same
+   signature (ES256 with MM_JWT_PRIVATE_JWK, or HS256 with MM_JWT_SECRET) and not expired; the member still exists in the same
    mess with the same role and isn't removed; issued after their last password / role /
    membership change; not signed out (jti not in revoked_sessions). */
 type Claims = Record<string, any>;
@@ -48,17 +50,40 @@ interface SessionDb {
 const sessEnc = new TextEncoder();
 const b64urlDecode = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
 
-/* Signature and expiry only. */
-async function verifyTokenSignature(token: string, secret: string): Promise<Claims | null> {
-  if (secret.length < 32) throw new Error("MM_JWT_SECRET is not set");
+/* The project's own asymmetric signing key (secret MM_JWT_PRIVATE_JWK: an EC P-256 private
+   key as JWK JSON, with a "kid"; scripts/gen-jwt-key.mjs makes one). Unset = HS256 only. */
+type SigningJwk = JsonWebKey & { kid: string };
+function envSigningJwk(): SigningJwk | null {
+  const raw = Deno.env.get("MM_JWT_PRIVATE_JWK") || "";
+  if (!raw) return null;
+  const jwk = JSON.parse(raw);
+  if (jwk?.kty !== "EC" || jwk?.crv !== "P-256" || !jwk?.d || !jwk?.kid) {
+    throw new Error("MM_JWT_PRIVATE_JWK must be an EC P-256 private key (JWK) with a kid");
+  }
+  return jwk;
+}
+
+/* Signature and expiry only. ES256 tokens need the configured key's kid. HS256 tokens are
+   accepted while MM_JWT_SECRET is set: remove that secret once the legacy JWT secret is
+   revoked, and only ES256 tokens are left. */
+async function verifyTokenSignature(token: string, secret: string, jwk: SigningJwk | null = envSigningJwk()): Promise<Claims | null> {
+  if (secret.length < 32 && !jwk) throw new Error("MM_JWT_SECRET is not set");
   const [h, p, s, extra] = String(token || "").split(".");
   if (!h || !p || !s || extra !== undefined) return null;
   try {
     const head = JSON.parse(b64urlDecode(h));
-    if (head?.alg !== "HS256") return null;
-    const key = await crypto.subtle.importKey("raw", sessEnc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const data = sessEnc.encode(`${h}.${p}`);
     const sig = Uint8Array.from(b64urlDecode(s), c => c.charCodeAt(0));
-    if (!(await crypto.subtle.verify("HMAC", key, sig, sessEnc.encode(`${h}.${p}`)))) return null;
+    let ok = false;
+    if (head?.alg === "ES256" && jwk && head.kid === jwk.kid) {
+      const { d: _d, key_ops: _ops, ...pub } = jwk;
+      const key = await crypto.subtle.importKey("jwk", pub, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, data);
+    } else if (head?.alg === "HS256" && secret.length >= 32) {
+      const key = await crypto.subtle.importKey("raw", sessEnc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+      ok = await crypto.subtle.verify("HMAC", key, sig, data);
+    }
+    if (!ok) return null;
     const claims = JSON.parse(b64urlDecode(p));
     return typeof claims?.exp === "number" && claims.exp > Date.now() / 1000 ? claims : null;
   } catch {
@@ -96,10 +121,21 @@ async function verifySession(token: string, secret: string, db: SessionDb): Prom
 /* ── end session check ── */
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+/* Same as mm-auth: secret MM_ALLOWED_ORIGINS (comma-separated) limits which web origins
+   may call this from a browser; unset = any origin ("*"). */
+const ALLOWED_ORIGINS = (Deno.env.get("MM_ALLOWED_ORIGINS") || "").split(",").map(s => s.trim()).filter(Boolean);
+function withCors(req: Request, res: Response) {
+  const origin = req.headers.get("origin") || "";
+  if (!ALLOWED_ORIGINS.length) res.headers.set("Access-Control-Allow-Origin", "*");
+  else {
+    if (ALLOWED_ORIGINS.includes(origin)) res.headers.set("Access-Control-Allow-Origin", origin);
+    res.headers.append("Vary", "Origin");
+  }
+  return res;
+}
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -240,7 +276,9 @@ async function contribute(messId: string, memberId: string, body: Record<string,
   return json({ ok: true });
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async (req) => withCors(req, await handle(req)));
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
@@ -322,4 +360,4 @@ Deno.serve(async (req) => {
     console.error("scan-receipt:", (e as Error).message);
     return json({ error: "Something went wrong reading the receipt" }, 500);
   }
-});
+}

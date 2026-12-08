@@ -89,8 +89,6 @@ function readStoredSession(mode) {
 /**
  * Hash a password with PBKDF2-SHA-256.
  * Returns "pbkdf2:<salt_hex>:<hash_hex>".
- * If a stored value is a legacy SHA-256 hex (64 chars, no prefix),
- * pass it directly to comparePassword for backward compat.
  */
 async function hashPassword(plain, saltHex) {
   const salt = saltHex
@@ -115,11 +113,7 @@ async function comparePassword(plain, stored) {
     const rehashed = await hashPassword(plain, saltHex);
     return rehashed === stored;
   }
-  // Legacy SHA-256 fallback (64-char hex)
-  const enc = new TextEncoder().encode(plain);
-  const buf = await crypto.subtle.digest("SHA-256", enc);
-  const legacyHash = bytesToHex(new Uint8Array(buf));
-  return legacyHash === stored;
+  return false;   // unsalted SHA-256 hashes are no longer accepted
 }
 
 function bytesToHex(bytes) {

@@ -5,6 +5,11 @@
    PBKDF2 password hashing runs in real time, so the login/sign-up checks time out falsely. */
 (async () => {
   const out = document.getElementById("out");
+  // Developer tool: never drive the app on a deployed site, where it would hit the real backend.
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    out.textContent = "The smoke test only runs on localhost.";
+    return;
+  }
   const frame = document.getElementById("app");
   let fails = 0;
   const log = (ok, msg) => { if (!ok) fails++; out.textContent += (ok ? "PASS " : "FAIL ") + msg + "\n"; };

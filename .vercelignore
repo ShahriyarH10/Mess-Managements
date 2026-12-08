@@ -1,0 +1,9 @@
+# Not part of the site: keep developer files off the production deploy.
+# (Netlify / Cloudflare Pages have no equivalent; the smoke test refuses to run
+# anywhere but localhost — see tests/smoke.js.)
+tests/
+scripts/
+supabase/
+docs/
+database.sql
+*.md

@@ -122,11 +122,6 @@ async function doLogin() {
       const match = await comparePassword(pass, memberRow.password);
       if (match && memberRow.left_at) { showLoginError("This account was removed from the mess. Ask the manager to restore it."); return; }
       if (match) {
-        // Upgrade legacy SHA-256 hash to PBKDF2 transparently
-        if (memberRow.password && !memberRow.password.startsWith("pbkdf2:")) {
-          const newHash = await hashPassword(pass);
-          await sb.from("members").update({ password: newHash }).eq("id", memberRow.id);
-        }
         resetLoginAttempts();
         // Ensure mess object is populated
         let messObj = memberRow.messes;

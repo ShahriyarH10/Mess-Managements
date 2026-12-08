@@ -10,7 +10,7 @@
      • one listener per event type at the document level
      • the attribute text is parsed by a tiny interpreter that only
        understands a fixed grammar (below) — never arbitrary JavaScript
-     • calls are dispatched to existing global functions with literal args
+     • calls are dispatched to allowlisted global functions (HANDLERS) with literal args
 
    Supported statements (joined by ";"):
      fn(arg, …)                           args: 'str' "str" 123 true false null
@@ -29,6 +29,44 @@
   const EVENTS = ["click", "change", "input", "keydown", "mouseover", "mouseout"];
   const NON_BUBBLING = ["focus", "blur"];
   const STYLE_PROPS = new Set(["borderColor", "transform", "boxShadow", "opacity", "background", "color"]);
+
+  /* The only global functions a handler attribute may call. Without this list, injected
+     markup such as data-on-click="open('https://…')" could reach any window function,
+     including browser built-ins and app internals that no button uses. A new handler must
+     be added here, or its button logs "Handler not allowed". Check with:
+       node scripts/check-handlers.mjs */
+  const HANDLERS = new Set([
+    "addMember", "archiveMember", "backToManagerView", "bcCount", "buildMyReceiptsList", "bzsAddItem",
+    "bzsAmountEdit", "bzsItemEdit", "bzsPrintedEdit", "bzsRefreshExisting", "bzsRemoveItem", "bzsSetMode",
+    "bzsShareToggle", "bzsShopEdit", "bzsUseAmount", "cancelAbsence", "carryReturnRow",
+    "clearAbsenceRange", "clearAuditRangeSeg", "clearBazar", "closeBazarScan", "closeConfirm",
+    "closeLandingDrawer", "closeMobileMore", "closeModal", "confirmPaymentRequest", "copyChangeReceipt",
+    "copyCollectReceipt", "copyCreditReceipt", "copyMessWifi", "copyReceiptLink", "copyReceiptLinkFor",
+    "delBazar", "delMeal", "deleteBroadcastMsg", "deleteFundEntry", "doChangePassword", "doCreateMess",
+    "doExportReport", "doLogin", "doLogout", "doManagerResetPassword", "doTransferRole", "fillBpDue",
+    "fillMyBazarFromDate", "fillMyMealFromDate", "filterAuditCategory", "insertMd", "loadAbsenceCalendar",
+    "loadAuditEntries", "loadBazarDate", "loadCollectMonth", "loadGivePayment", "loadLog", "loadMealDate",
+    "loadMessOverview", "loadMyMonthLog", "loadRentMonth", "loadUtilityGroup", "loadUtilityPayments",
+    "markAbsenceRange", "markAllNotificationsSeen", "markAllRentPaid", "markAllUtilPaid",
+    "markNotificationSeen", "markRulesDirty", "navigate", "onBazarReceiptPicked", "onCollectAmtInput",
+    "onGiveAmtInput", "onReturnAmtInput", "onUtilPaidInput", "openAddMemberModal", "openBazarDayDetail",
+    "openBazarMonth", "openChangePasswordModal", "openEditMemberModal", "openLandingDrawer",
+    "openLeavingFlow", "openManagerMealMonth", "openManagerResetPasswordModal", "openMyMealMonth",
+    "pickBpType", "pickMemberPhoto", "pickMessPhoto", "printChangeReceipt", "printCollectReceipt",
+    "printCreditReceipt", "refreshMyProfile", "refreshProfiles", "rejectPaymentRequest",
+    "removeDuplicateReceipt", "removeMemberPhoto", "removeMessPhoto", "rentStatusChanged",
+    "resetAuditFilters", "resetDemo", "restoreMember", "reverseReceipt", "reverseReturnCard", "saveBazar",
+    "saveBazarScan", "saveCollectRow", "saveFundEntry", "saveMeals", "saveMessRules", "saveMyBazarEntry",
+    "saveMyMealEntry", "saveMyPaymentEntry", "saveRent", "saveReturnRow", "saveUtilityGroup",
+    "saveUtilityPayments", "selectProfile", "sendBroadcast", "setAllMeals", "setAnalyticsRange",
+    "setAuditRange", "setBcPriority", "setFundType", "setNotifFilter", "setProfileSort", "setRulesTab",
+    "setSubManager", "showMessInfoModal", "showMoreNotifications", "showMySettlementBreakdown",
+    "showPaymentReceipt", "showSettlementBreakdown", "stepEntry", "stepMyMeal", "submitGivePayment",
+    "switchDemoRole", "switchMealTab", "switchMembersTab", "toggleAuditDay", "toggleBroadcastPin",
+    "toggleMobileMore", "toggleMonthHistory", "toggleMonthLock", "togglePw", "toggleTheme", "updBazarSum",
+    "updMealSum", "updRentAutoStatus", "updRentDue", "updUtilityPreview", "updateMember",
+    "updateRulesPreview", "utStatusChanged", "viewAsMember", "viewFormerHistory",
+  ]);
 
   /* Split on a separator, ignoring separators inside quotes or (), [] */
   function splitTop(src, sep) {
@@ -110,6 +148,7 @@
       return;
     }
     if ((m = /^([A-Za-z_$][\w$]*)\(([\s\S]*)\)$/.exec(stmt))) {
+      if (!HANDLERS.has(m[1])) throw new Error("Handler not allowed: " + m[1]);
       const fn = window[m[1]];
       if (typeof fn !== "function") throw new Error("Unknown handler function: " + m[1]);
       const args = m[2].trim() ? splitTop(m[2], ",").map(t => arg(t, el, ev)) : [];
