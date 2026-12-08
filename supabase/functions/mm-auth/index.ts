@@ -131,6 +131,14 @@ const sessionFor = async (m: any, mess: any) => ({
 });
 const clean = (v: unknown, max = 80) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, max);
 
+/* Usernames are looked up with ilike (case-insensitive), where % and _ are wildcards and
+   PostgREST also reads * as %. Unescaped, the username "%" matched EVERY account, so one
+   request could try a password against the whole user base. Escape the wildcards, refuse
+   "*", and only ever check a password against rows whose username matches exactly. */
+const likeExact = (s: string) => s.replace(/[\\%_]/g, c => "\\" + c);
+const sameUsername = (a: unknown, b: string) => String(a ?? "").toLowerCase() === b.toLowerCase();
+const MAX_USERNAME_ROWS = 20;   // one per mess at most; a real username never comes close
+
 /* The caller's address. Supabase's edge proxy appends the real client address to
    x-forwarded-for, so take the LAST hop (earlier ones can be supplied by the client). */
 function clientIp(req: Request) {
@@ -151,10 +159,13 @@ async function login(body: any, ip: string) {
   }
 
   // Usernames are unique per mess; try every match so two messes can't lock each other out.
-  const { data: rows, error } = await db.from("members").select("*, messes(*)").ilike("username", username);
+  // Never a wildcard: "*" can't be escaped for PostgREST, and no real username contains it.
+  const { data: rows, error } = username.includes("*")
+    ? { data: [], error: null }
+    : await db.from("members").select("*, messes(*)").ilike("username", likeExact(username)).limit(MAX_USERNAME_ROWS);
   if (error) return json({ error: "Sign-in is unavailable right now." }, 500);
   let archived = false;
-  for (const m of rows || []) {
+  for (const m of (rows || []).filter((r: any) => sameUsername(r.username, username))) {
     if (!(await verifyPassword(password, m.password))) continue;
     // Removed members are archived (left_at set), never deleted — they can't sign in
     if (m.left_at) { archived = true; continue; }
@@ -184,7 +195,7 @@ async function createMess(body: any, ip: string) {
   const key = "create:" + ip;
   if (await tooManyFailures(key)) return json({ error: "Too many attempts — try again later." }, 429);
   await recordAttempt(key, false);
-  const { count } = await db.from("members").select("id", { count: "exact", head: true }).ilike("username", username);
+  const { count } = await db.from("members").select("id", { count: "exact", head: true }).ilike("username", likeExact(username));
   if ((count ?? 0) > 0) return json({ error: "That username is already taken — choose another." }, 409);
 
   const { data: mess, error: e1 } = await db.from("messes").insert({ name: messName, location }).select().single();

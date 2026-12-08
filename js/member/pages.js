@@ -281,7 +281,8 @@ async function saveMyMealEntry() {
     const { data: att } = await getClient().from("meal_attendance").select("day_meal,night_meal")
       .eq("mess_id", messId()).eq("member_id", member.id).eq("date", date).maybeSingle();
     await dbSyncAttendanceOn(member.id, date, att, day, night);
-    if (oldDN !== `${day}+${night}`)
+    // Live: the database writes this audit line (supabase/member-entry-limits.sql)
+    if (MM_MODE === "demo" && oldDN !== `${day}+${night}`)
       await logAudit("update", "meal", date, `${auditName(member.name)}'s own meals ${date} (day+night): ${oldDN} → ${day}+${night}${note ? " — " + note : ""}`);
 
     await notifyManagerUpdate(
@@ -464,7 +465,8 @@ async function saveMyBazarEntry() {
     merged[member.name] = amount;
 
     await dbUpsertBazar(date, merged);
-    if (round2(oldAmt) !== round2(amount))
+    // Live: the database writes this audit line (supabase/member-entry-limits.sql)
+    if (MM_MODE === "demo" && round2(oldAmt) !== round2(amount))
       await logAudit(existing ? "update" : "create", "bazar", date, `${auditName(member.name)}'s own bazar ${date}: ${auditTk(oldAmt)} → ${auditTk(amount)}${note ? " — " + note : ""}`);
 
     await notifyManagerUpdate(
@@ -693,7 +695,7 @@ async function _saveMyPaymentEntry() {
       }
 
       await dbUpsertRent(month, year, key, entries);
-      await logAudit("create", "rent", key, `${auditName(member.name)} paid ${auditTk(amount)} rent for ${MONTHS[month]} ${year} (own entry)${note ? " — " + note : ""}`);
+      if (MM_MODE === "demo") await logAudit("create", "rent", key, `${auditName(member.name)} paid ${auditTk(amount)} rent for ${MONTHS[month]} ${year} (own entry)${note ? " — " + note : ""}`);
 
       await notifyManagerUpdate(
         "rent_update",
@@ -768,7 +770,7 @@ async function _saveMyPaymentEntry() {
         curUtilRec?.bills || {},
         updatedPayments
       );
-      await logAudit("create", "utility", key, `${auditName(member.name)} paid ${auditTk(amount)} for ${billTypeLabel[billType] || billType}, ${MONTHS[month]} ${year} (own entry) — utility paid ${auditTk(oldPayment.paid)} → ${auditTk(newPaid)}${note ? " — " + note : ""}`);
+      if (MM_MODE === "demo") await logAudit("create", "utility", key, `${auditName(member.name)} paid ${auditTk(amount)} for ${billTypeLabel[billType] || billType}, ${MONTHS[month]} ${year} (own entry) — utility paid ${auditTk(oldPayment.paid)} → ${auditTk(newPaid)}${note ? " — " + note : ""}`);
 
       await notifyManagerUpdate(
         "utility_update",
