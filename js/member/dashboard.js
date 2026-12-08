@@ -919,8 +919,7 @@ async function doChangePassword(memberId) {
       // device a fresh token — store it before making any more requests.
       if (r.token) saveSession(currentUser, currentMess, r.token);
     } else {
-      // Fallback (sandbox, or before mm-auth is deployed). The old check re-hashed with a NEW
-      // random salt, so it never matched — compare with the stored salt instead.
+      // Sandbox only (mmAuth never reports "unavailable" for a real account).
       const { data: member } = await getClient().from("members").select("id, password")
         .eq("id", memberId).eq("mess_id", messId()).maybeSingle();
       if (!member || !(await comparePassword(currentPw, member.password))) return showErr("Current password is incorrect.");

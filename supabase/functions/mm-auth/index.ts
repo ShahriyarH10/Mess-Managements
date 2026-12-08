@@ -5,12 +5,14 @@
 //   POST { action: "login",           username, password }
 //   POST { action: "create_mess",     messName, location, name, username, password }
 //   POST { action: "change_password", current, next }        (Authorization: Bearer <session token>)
+//   POST { action: "logout" }                                 (Authorization: Bearer <session token>)
 //
 // → { token, user: { name, username, role, memberId }, mess }   or   { error }
 //
 // Passwords never leave this function: members.password is read with the service role
 // (supabase/security-lockdown.sql hides that column from browsers). Failed sign-ins are
-// rate-limited per username in the auth_attempts table (5 per 15 minutes).
+// rate-limited in the auth_attempts table: 5 per address + username, and 50 per username
+// from addresses the user hasn't signed in from lately (see login()), per 15 minutes.
 //
 // The session token is a Supabase-compatible JWT: role "authenticated" (the Postgres
 // role PostgREST switches to) plus the app's own claims — mess_id, member_id, app_role —
@@ -23,6 +25,70 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
+/* ── Session check ───────────────────────────────────────────────────────────
+   Kept IDENTICAL in mm-auth/index.ts and scan-receipt/index.ts (each function must be one
+   self-contained file: the Dashboard editor deploys index.ts alone, without ../_shared).
+   Checks a token the same way the database does (mm_session_ok + revoked_sessions):
+   HS256 signature with MM_JWT_SECRET and not expired; the member still exists in the same
+   mess with the same role and isn't removed; issued after their last password / role /
+   membership change; not signed out (jti not in revoked_sessions). */
+type Claims = Record<string, any>;
+
+// The parts of a supabase-js client this needs (so it can be tested without one).
+interface SessionDb {
+  from(table: string): any;
+}
+
+const sessEnc = new TextEncoder();
+const b64urlDecode = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+
+/* Signature and expiry only. */
+async function verifyTokenSignature(token: string, secret: string): Promise<Claims | null> {
+  if (secret.length < 32) throw new Error("MM_JWT_SECRET is not set");
+  const [h, p, s, extra] = String(token || "").split(".");
+  if (!h || !p || !s || extra !== undefined) return null;
+  try {
+    const head = JSON.parse(b64urlDecode(h));
+    if (head?.alg !== "HS256") return null;
+    const key = await crypto.subtle.importKey("raw", sessEnc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const sig = Uint8Array.from(b64urlDecode(s), c => c.charCodeAt(0));
+    if (!(await crypto.subtle.verify("HMAC", key, sig, sessEnc.encode(`${h}.${p}`)))) return null;
+    const claims = JSON.parse(b64urlDecode(p));
+    return typeof claims?.exp === "number" && claims.exp > Date.now() / 1000 ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
+/* Signature, expiry AND the database checks. Returns the claims, or null. */
+async function verifySession(token: string, secret: string, db: SessionDb): Promise<Claims | null> {
+  const claims = await verifyTokenSignature(token, secret);
+  if (!claims?.member_id || !claims?.mess_id) return null;
+
+  const { data: m, error } = await db.from("members")
+    .select("id, mess_id, role, left_at, session_valid_after")
+    .eq("id", claims.member_id).maybeSingle();
+  if (error || !m) return null;
+  if (m.left_at || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
+  if (m.session_valid_after) {
+    const cutoff = Math.floor(new Date(m.session_valid_after).getTime() / 1000);
+    if (!(Number(claims.iat) >= cutoff)) return null;
+  }
+
+  if (claims.jti) {
+    const { data: gone, error: rErr } = await db.from("revoked_sessions").select("jti").eq("jti", String(claims.jti)).maybeSingle();
+    if (rErr) {
+      // Before session-revocation.sql is run the table doesn't exist: nothing can have
+      // been revoked yet, so carry on. Any other error: refuse.
+      if (rErr.code !== "42P01" && rErr.code !== "PGRST205") return null;
+    } else if (gone) {
+      return null;
+    }
+  }
+  return claims;
+}
+/* ── end session check ── */
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
@@ -30,8 +96,10 @@ const CORS = {
 };
 const TTL_SECONDS = 60 * 60 * 24 * 7;       // 7 days, same as the app's SESSION_TTL_MS
 // Lockout is per (address, username) so a stranger can't lock someone else out;
-// a much higher per-username ceiling still stops a spread-out guessing attack.
-const MAX_FAILS = 5, MAX_FAILS_USER = 50, WINDOW_MIN = 15;
+// a much higher per-username ceiling still stops a spread-out guessing attack. That
+// ceiling doesn't apply on an address the user signed in from in the last KNOWN_DAYS,
+// so an attacker who hits it can't lock the real user out of their usual devices.
+const MAX_FAILS = 5, MAX_FAILS_USER = 50, WINDOW_MIN = 15, KNOWN_DAYS = 30;
 const MIN_PASSWORD = 8;
 const PBKDF2_ITER = 600_000;               // OWASP 2023 for PBKDF2-SHA256
 
@@ -93,31 +161,28 @@ async function hmacKey() {
 async function signToken(claims: Record<string, unknown>) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const body = b64url(JSON.stringify({ aud: "authenticated", role: "authenticated", iat: now, exp: now + TTL_SECONDS, ...claims }));
+  // jti: this session's own id, so signing out can revoke just this token (revoked_sessions)
+  const body = b64url(JSON.stringify({ aud: "authenticated", role: "authenticated", iat: now, exp: now + TTL_SECONDS, jti: crypto.randomUUID(), ...claims }));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(), enc.encode(`${head}.${body}`)));
   return `${head}.${body}.${b64url(sig)}`;
 }
-async function verifyToken(token: string): Promise<Record<string, any> | null> {
-  const [h, p, s] = token.split(".");
-  if (!h || !p || !s) return null;
-  try {
-    const sig = Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-    const ok = await crypto.subtle.verify("HMAC", await hmacKey(), sig, enc.encode(`${h}.${p}`));
-    if (!ok) return null;
-    const claims = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
-    return claims.exp > Date.now() / 1000 ? claims : null;
-  } catch { return null; }
-}
-
 /* ── Rate limiting (auth_attempts: key, ok, created_at) ── */
-// If auth_attempts doesn't exist yet (supabase/auth-attempts.sql not run), sign-in still
-// works — just without rate limiting — instead of failing for everyone.
+// Fails closed: if the attempts can't be counted, sign-in is refused (as "unavailable")
+// rather than allowing unlimited guessing.
 async function tooManyFailures(key: string, max = MAX_FAILS) {
   const since = new Date(Date.now() - WINDOW_MIN * 60000).toISOString();
   const { count, error } = await db.from("auth_attempts").select("id", { count: "exact", head: true })
     .eq("key", key).eq("ok", false).gte("created_at", since);
-  if (error) { console.warn("[mm-auth] rate limiting off:", error.message); return false; }
+  if (error) throw new Error("rate limiting unavailable: " + error.message);
   return (count ?? 0) >= max;
+}
+// Has this username signed in successfully from this address lately?
+async function knownAddress(key: string) {
+  const since = new Date(Date.now() - KNOWN_DAYS * 86400000).toISOString();
+  const { count, error } = await db.from("auth_attempts").select("id", { count: "exact", head: true })
+    .eq("key", key).eq("ok", true).gte("created_at", since);
+  if (error) throw new Error("rate limiting unavailable: " + error.message);
+  return (count ?? 0) > 0;
 }
 async function recordAttempt(key: string, ok: boolean) {
   const { error } = await db.from("auth_attempts").insert({ key, ok });
@@ -139,14 +204,18 @@ const likeExact = (s: string) => s.replace(/[\\%_]/g, c => "\\" + c);
 const sameUsername = (a: unknown, b: string) => String(a ?? "").toLowerCase() === b.toLowerCase();
 const MAX_USERNAME_ROWS = 20;   // one per mess at most; a real username never comes close
 
-/* The caller's address. Supabase's edge proxy appends the real client address to
-   x-forwarded-for, so take the LAST hop (earlier ones can be supplied by the client). */
+/* The caller's address, from headers the client can't choose: Supabase's edge sits behind
+   Cloudflare, which overwrites cf-connecting-ip, and its proxy appends the real address to
+   x-forwarded-for (so take the LAST hop; earlier ones can be supplied by the client).
+   x-real-ip is NOT used: nothing guarantees it was set by a proxy rather than the client. */
 function clientIp(req: Request) {
-  const direct = req.headers.get("cf-connecting-ip") || req.headers.get("x-real-ip");
-  if (direct) return direct.trim();
+  const cf = (req.headers.get("cf-connecting-ip") || "").trim();
+  if (cf) return cf;
   const hops = (req.headers.get("x-forwarded-for") || "").split(",").map(s => s.trim()).filter(Boolean);
   return hops[hops.length - 1] || "anon";
 }
+const bearer = (auth: string | null) => (auth || "").replace(/^Bearer\s+/i, "");
+const jwtSecret = () => Deno.env.get("MM_JWT_SECRET") || "";
 
 /* ── Actions ── */
 async function login(body: any, ip: string) {
@@ -154,7 +223,7 @@ async function login(body: any, ip: string) {
   if (!username || !password || password.length > 256) return json({ error: "Enter username and password." }, 400);
   const userKey = "login:" + username.toLowerCase();
   const key = userKey + "@" + ip;
-  if (await tooManyFailures(key) || await tooManyFailures(userKey, MAX_FAILS_USER)) {
+  if (await tooManyFailures(key) || (await tooManyFailures(userKey, MAX_FAILS_USER) && !(await knownAddress(key)))) {
     return json({ error: `Too many failed attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
   }
 
@@ -208,7 +277,7 @@ async function createMess(body: any, ip: string) {
 }
 
 async function changePassword(body: any, auth: string | null) {
-  const claims = auth ? await verifyToken(auth.replace(/^Bearer\s+/i, "")) : null;
+  const claims = auth ? await verifySession(bearer(auth), jwtSecret(), db) : null;
   if (!claims?.member_id) return json({ error: "Please sign in again." }, 401);
   const current = String(body.current ?? ""), next = String(body.next ?? "");
   if (next.length < MIN_PASSWORD || next.length > 256) return json({ error: `New password must be at least ${MIN_PASSWORD} characters.` }, 400);
@@ -228,6 +297,20 @@ async function changePassword(body: any, auth: string | null) {
   return json({ ok: true, token: (await sessionFor(member, null)).token });
 }
 
+/* Sign out: revoke this token on the server, so a copy of it (stolen, or left on a shared
+   device) stops working at once instead of at its expiry. Needs session-revocation.sql. */
+async function logout(auth: string | null) {
+  const claims = auth ? await verifySession(bearer(auth), jwtSecret(), db) : null;
+  if (!claims?.jti) return json({ ok: true });   // already invalid, or an old token without an id
+  const { error } = await db.from("revoked_sessions").upsert({
+    jti: String(claims.jti), member_id: claims.member_id, expires_at: new Date(Number(claims.exp) * 1000).toISOString(),
+  }, { onConflict: "jti" });
+  if (error) { console.error("[mm-auth] logout:", error.message); return json({ error: "Could not sign out on the server." }, 500); }
+  // housekeeping: revocations of tokens that have expired anyway
+  await db.from("revoked_sessions").delete().lt("expires_at", new Date().toISOString());
+  return json({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -238,6 +321,7 @@ Deno.serve(async (req) => {
       case "login":           return await login(body, clientIp(req));
       case "create_mess":     return await createMess(body, clientIp(req));
       case "change_password": return await changePassword(body, req.headers.get("authorization"));
+      case "logout":          return await logout(req.headers.get("authorization"));
       default:                return json({ error: "Unknown action" }, 400);
     }
   } catch (e) {

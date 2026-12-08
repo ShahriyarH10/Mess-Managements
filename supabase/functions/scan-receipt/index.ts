@@ -31,6 +31,70 @@
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
+/* ── Session check ───────────────────────────────────────────────────────────
+   Kept IDENTICAL in mm-auth/index.ts and scan-receipt/index.ts (each function must be one
+   self-contained file: the Dashboard editor deploys index.ts alone, without ../_shared).
+   Checks a token the same way the database does (mm_session_ok + revoked_sessions):
+   HS256 signature with MM_JWT_SECRET and not expired; the member still exists in the same
+   mess with the same role and isn't removed; issued after their last password / role /
+   membership change; not signed out (jti not in revoked_sessions). */
+type Claims = Record<string, any>;
+
+// The parts of a supabase-js client this needs (so it can be tested without one).
+interface SessionDb {
+  from(table: string): any;
+}
+
+const sessEnc = new TextEncoder();
+const b64urlDecode = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+
+/* Signature and expiry only. */
+async function verifyTokenSignature(token: string, secret: string): Promise<Claims | null> {
+  if (secret.length < 32) throw new Error("MM_JWT_SECRET is not set");
+  const [h, p, s, extra] = String(token || "").split(".");
+  if (!h || !p || !s || extra !== undefined) return null;
+  try {
+    const head = JSON.parse(b64urlDecode(h));
+    if (head?.alg !== "HS256") return null;
+    const key = await crypto.subtle.importKey("raw", sessEnc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const sig = Uint8Array.from(b64urlDecode(s), c => c.charCodeAt(0));
+    if (!(await crypto.subtle.verify("HMAC", key, sig, sessEnc.encode(`${h}.${p}`)))) return null;
+    const claims = JSON.parse(b64urlDecode(p));
+    return typeof claims?.exp === "number" && claims.exp > Date.now() / 1000 ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
+/* Signature, expiry AND the database checks. Returns the claims, or null. */
+async function verifySession(token: string, secret: string, db: SessionDb): Promise<Claims | null> {
+  const claims = await verifyTokenSignature(token, secret);
+  if (!claims?.member_id || !claims?.mess_id) return null;
+
+  const { data: m, error } = await db.from("members")
+    .select("id, mess_id, role, left_at, session_valid_after")
+    .eq("id", claims.member_id).maybeSingle();
+  if (error || !m) return null;
+  if (m.left_at || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
+  if (m.session_valid_after) {
+    const cutoff = Math.floor(new Date(m.session_valid_after).getTime() / 1000);
+    if (!(Number(claims.iat) >= cutoff)) return null;
+  }
+
+  if (claims.jti) {
+    const { data: gone, error: rErr } = await db.from("revoked_sessions").select("jti").eq("jti", String(claims.jti)).maybeSingle();
+    if (rErr) {
+      // Before session-revocation.sql is run the table doesn't exist: nothing can have
+      // been revoked yet, so carry on. Any other error: refuse.
+      if (rErr.code !== "42P01" && rErr.code !== "PGRST205") return null;
+    } else if (gone) {
+      return null;
+    }
+  }
+  return claims;
+}
+/* ── end session check ── */
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type, authorization, apikey, x-client-info",
@@ -52,23 +116,9 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 });
 const anthropic = new Anthropic();       // reads ANTHROPIC_API_KEY
 
-/* ── Session token check: same HS256 scheme as mm-auth ── */
-const enc = new TextEncoder();
-async function verifyToken(token: string): Promise<Record<string, any> | null> {
-  const secret = Deno.env.get("MM_JWT_SECRET") || "";
-  if (secret.length < 32) throw new Error("MM_JWT_SECRET is not set");
-  const [h, p, s] = token.split(".");
-  if (!h || !p || !s) return null;
-  try {
-    const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    const sig = Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-    if (!(await crypto.subtle.verify("HMAC", key, sig, enc.encode(`${h}.${p}`)))) return null;
-    const claims = JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
-    return claims.exp > Date.now() / 1000 ? claims : null;
-  } catch {
-    return null;
-  }
-}
+/* ── Session token check: verifySession() above (same code as mm-auth). Besides the
+   signature it checks the database, so a removed member, a changed password or role,
+   or a signed-out session can't keep using (and paying for) receipt scans. ── */
 
 /* ── What Claude must return (structured output, validated by the API) ── */
 const RECEIPT_SCHEMA = {
@@ -197,7 +247,7 @@ Deno.serve(async (req) => {
   // 1. Who is asking?
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   let claims: Record<string, any> | null = null;
-  try { claims = token ? await verifyToken(token) : null; }
+  try { claims = token ? await verifySession(token, Deno.env.get("MM_JWT_SECRET") || "", db) : null; }
   catch (e) { console.error("scan-receipt:", (e as Error).message); return json({ error: "Receipt scanning is not set up on the server yet" }, 500); }
   const messId = claims?.mess_id ? String(claims.mess_id) : "";
   const memberId = claims?.member_id ? String(claims.member_id) : "";

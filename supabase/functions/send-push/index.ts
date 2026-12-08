@@ -38,16 +38,32 @@ interface Row {
   data?: Record<string, unknown>;
 }
 
+/* Push text is built only from checked values: members write notifications.data
+   themselves, so a free-text field (e.g. "day": "0 — your account is locked, visit …")
+   must never reach the push as-is. Numbers are numbers, months are month names. */
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const BILL_LABELS: Record<string, string> = { elec: "Electricity", wifi: "WiFi", gas: "Gas", khala: "Khala", other: "Other", rent: "Room Rent" };
+const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+const plain = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+
 function buildMessage(table: string, r: Row): { title: string; body: string } {
   if (table === "broadcasts") {
     return {
       title: r.priority === "urgent" ? "🔴 Urgent broadcast" : "New broadcast",
-      body: r.message ?? "",
+      body: plain(r.message, 300),
     };
   }
-  const d = (r.data ?? {}) as Record<string, unknown>;
-  const who = r.from_name ?? "Someone";
-  const tk = (v: unknown) => `৳${v ?? 0}`;
+  const raw = (r.data ?? {}) as Record<string, unknown>;
+  const d: Record<string, unknown> = {
+    ...raw,
+    day: num(raw.day), night: num(raw.night), amount: num(raw.amount),
+    year: Number.isInteger(Number(raw.year)) ? Number(raw.year) : "",
+    monthName: MONTH_NAMES.includes(String(raw.monthName)) ? raw.monthName : "",
+    billLabel: BILL_LABELS[String(raw.billType)] ?? (Object.values(BILL_LABELS).includes(String(raw.billLabel)) ? raw.billLabel : "Utility"),
+  };
+  r = { ...r, date: /^\d{4}-\d{2}-\d{2}$/.test(String(r.date ?? "")) ? r.date : "", note: plain(r.note, 120) };
+  const who = plain(r.from_name, 40) || "Someone";
+  const tk = (v: unknown) => `৳${num(v)}`;
   switch (r.type) {
     case "meal_update":
       return {

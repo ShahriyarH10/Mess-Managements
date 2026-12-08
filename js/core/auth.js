@@ -18,10 +18,11 @@ async function bootApp() { Router.goAfterLogin(); }
    SERVER SIGN-IN — supabase/functions/mm-auth
    Passwords are checked on the server, which returns a signed session token
    (mess_id / member_id / app_role) that the database policies enforce.
-   { unavailable: true } means the function isn't deployed yet, so callers fall
-   back to the older in-browser check — that path stops working (by design) once
-   supabase/security-lockdown.sql hides members.password.
+   { unavailable: true } is returned ONLY in the sandbox, whose in-memory mock is
+   signed into by the in-browser checks below. A real sign-in never falls back to
+   checking a password in the browser: if mm-auth can't be reached, it fails.
 ═══════════════════════════════════════════ */
+const MM_AUTH_DOWN = "Sign-in is unavailable right now. Check your connection and try again.";
 async function mmAuth(action, payload, token) {
   if (MM_MODE === "demo") return { unavailable: true };
   try {
@@ -30,12 +31,11 @@ async function mmAuth(action, payload, token) {
       headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify({ action, ...payload }),
     });
-    if (res.status === 404) return { unavailable: true };
     const data = await res.json().catch(() => ({}));
-    if (!res.ok && !data.error) return { unavailable: true };
+    if (!res.ok && !data.error) return { error: MM_AUTH_DOWN };
     return data;
   } catch (_) {
-    return { unavailable: true };   // offline or function missing
+    return { error: MM_AUTH_DOWN };   // offline
   }
 }
 
@@ -113,7 +113,7 @@ async function doLogin() {
       await bootApp(); return;
     }
 
-    // ── Fallback until mm-auth is deployed (and the sandbox) ──
+    // ── Sandbox only (mmAuth never reports "unavailable" for a real sign-in) ──
     // Member login — fetch by username only, then compare hash server-side avoided (client hashes)
     const { data: memberRow } = await sb.from("members").select("*, messes(*)")
       .eq("username", user).maybeSingle();
@@ -170,6 +170,11 @@ function showLoginError(msg) {
   el.style.display = "block"; el.textContent = msg;
 }
 function doLogout() {
+  // End the session on the server too (mm-auth revokes this token), so a copy of it
+  // stops working now rather than at its expiry. Fire-and-forget: signing out on this
+  // device never waits for, or depends on, the network.
+  const token = MM_MODE === "demo" ? null : _getSessionToken();
+  if (token) mmAuth("logout", {}, token).catch(() => {});
   if (typeof closeMobileMore === "function") closeMobileMore();
   const drawer = document.getElementById("mobile-nav-drawer");
   if (drawer) drawer.classList.remove("open");
