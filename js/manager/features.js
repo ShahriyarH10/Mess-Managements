@@ -715,6 +715,9 @@ async function _saveMessRules() {
   const name     = cleanText(document.getElementById("md-name")?.value);
   const location = cleanText(document.getElementById("md-location")?.value);
   if (!name) { toast("Mess name can't be empty", "error"); return; }
+  // Same rule as the database (supabase/mess-name-check.sql)
+  if (/[<>]/.test(name + location)) { toast("Mess name and address can't contain < or >", "error"); return; }
+  if (name.length > 80 || location.length > 80) { toast("Mess name and address must be 80 characters or fewer", "error"); return; }
   const before = { name: currentMess?.name || "", location: currentMess?.location || "" };
   try {
     if (name !== before.name || location !== before.location) {
