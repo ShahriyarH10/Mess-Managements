@@ -17,4 +17,4 @@ jobs:
       - name: data-on-* handlers are registered
         run: node scripts/check-handlers.mjs
       - name: Unit tests (money math)
-        run: node --test tests/unit
+        run: node --test 'tests/unit/*.test.mjs'
