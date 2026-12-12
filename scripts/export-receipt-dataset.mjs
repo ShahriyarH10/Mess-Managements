@@ -80,6 +80,13 @@ async function fetchRows() {
 const exists = (p) => access(p).then(() => true, () => false);
 
 async function downloadImage(row) {
+  // Both values end up in paths (a local file, a storage URL). scan-receipt only ever
+  // writes "<mess id>/<uuid>.jpg" and a numeric id; refuse anything else, so a bad row
+  // can't write outside OUT or ask storage for "../" another object.
+  if (!/^\d+$/.test(String(row.id)) || !/^[A-Za-z0-9_-]{1,64}\/[0-9a-f-]{36}\.jpg$/.test(String(row.image_path))) {
+    console.warn(`  skip #${row.id}: unexpected id or image path`);
+    return false;
+  }
   const file = path.join(OUT, "images", `${row.id}.jpg`);
   if (await exists(file)) return true;
   const objectPath = String(row.image_path).split("/").map(encodeURIComponent).join("/");
