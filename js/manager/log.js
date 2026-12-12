@@ -57,6 +57,7 @@ function renderLog(el) {
         </select>
         <button class="btn btn-primary" data-on-click="loadLog()">Generate Report</button>
         <button class="btn btn-ghost" data-on-click="doExportReport()">${ic("print")} Print PDF</button>
+        <button class="btn btn-ghost" data-on-click="doExportCsv()">${ic("file")} Export CSV</button>
       </div>
 
       <div id="log-content">
@@ -981,5 +982,53 @@ async function doExportReport() {
     toast("Print failed: " + e.message, "error");
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = ic("print") + " Print PDF"; }
+  }
+}
+
+/* ═════════════════════════════════════════════════════════════════
+   EXPORT CSV — one row per member, opens in Excel / Google Sheets
+   ═════════════════════════════════════════════════════════════════ */
+/* A cell starting with = + - @ would run as a formula in a spreadsheet: prefix it. */
+function _csvCell(v) {
+  let s = typeof v === "number" ? String(v) : _plainName(v);
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+async function doExportCsv() {
+  const monthEl = document.getElementById("log-month");
+  const yearEl  = document.getElementById("log-year");
+  if (!monthEl || !yearEl) { toast("Select a month first", "error"); return; }
+  const month = parseInt(monthEl.value), year = parseInt(yearEl.value);
+  const settlementKey = monthKey(year, month);
+  const sourceKey     = previousMonth(month, year).key;
+  try {
+    const [allMeals, allBazar, allRent, allUtilRes] = await Promise.all([
+      dbGetAll("meals"), dbGetAll("bazar"), dbGetAll("rent"),
+      getClient().from("utility_payments").select("*").eq("mess_id", messId()),
+    ]);
+    const allUtil = allUtilRes.data || [];
+    const rentRec = allRent.find(r => r.month_key === settlementKey) || null;
+    const utilRec = allUtil.find(u => u.month_key === settlementKey) || null;
+    const prevUtil = allUtil.find(u => u.month_key === sourceKey) || null;
+    const head = ["Member", "Meals", "Meal rate", "Meal cost", "Bazar spent", "Rent", "Rent paid",
+      "Prepaid utility", "Postpaid utility", "Utility paid", "Meal paid", "Mess credit",
+      "Total bill", "Net this month", "Previous due", "Net payable"];
+    const rows = settlementRoster(settlementKey).map(m => {
+      const p = calcMemberSettlement(m, allMeals, allBazar, rentRec, utilRec, prevUtil, settlementKey);
+      const prevDue = calcPrevDueForMember(m, allMeals, allBazar, allRent, allUtil, settlementKey);
+      return [m.name, p.memberMeals, p.mealRate, p.mealCost, p.memberBazar, p.roomRent, p.roomRentPaid,
+        p.prepaidUtility, p.postpaidUtility, p.utilityPaid, p.mealPaid, p.messCredit,
+        p.totalPay, p.netPayable, prevDue, round2(p.netPayable + prevDue)];
+    });
+    const csv = "\uFEFF" + [head, ...rows].map(r => r.map(_csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `settlement-${settlementKey}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`Exported ${rows.length} members`, "success");
+  } catch (e) {
+    console.error(e); toast("Export failed — try again", "error");
   }
 }

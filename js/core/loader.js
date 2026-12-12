@@ -34,7 +34,8 @@ const SCRIPT_GROUPS = {
   ],
   manager: [
     "js/manager/dashboard.js", "js/manager/meals.js", "js/manager/bazar.js",
-    "js/manager/utility.js", "js/manager/collect.js", "js/manager/notifications.js",
+    "js/manager/utility.js", "js/manager/collect.js", "js/manager/collect-reverse.js", "js/manager/collect-returns.js", "js/manager/collect-credit.js",
+    "js/manager/notifications.js",
     "js/manager/members.js", "js/manager/fund.js", "js/manager/audit.js",
     "js/manager/payment-requests.js",
   ],

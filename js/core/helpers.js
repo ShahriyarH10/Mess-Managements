@@ -7,7 +7,8 @@ const pad2       = (n) => String(n + 1).padStart(2, "0");
 const monthKey   = (y, m) => `${y}-${pad2(m)}`;
 const fmt        = (n) => Number(n || 0).toLocaleString("en-IN");
 const fmtTk      = (n) => "৳" + fmt(n);
-const round2     = (n) => Math.round((n || 0) * 100) / 100;
+// scale by (1+EPSILON) so binary float halves like 1.005 (= 1.00499…) round up as written
+const round2     = (n) => Math.round((n || 0) * 100 * (1 + Number.EPSILON)) / 100;
 // Collision-aware initials: builds a de-duplication map across all member names
 // so two members sharing the same standard initials get distinguishable labels.
 let _initialsMap = {}; // member id -> display initials string

@@ -368,7 +368,7 @@ MessManager-v6/
 │   │   ├── meals.js        # Daily meal entry (day/night split), meal calendar view
 │   │   ├── bazar.js        # Daily bazar entry per member
 │   │   ├── utility.js      # Monthly utility bills (elec, gas, wifi, khala, other)
-│   │   ├── collect.js      # Collect payment from member + print payment receipt
+│   │   ├── collect*.js     # Collect payment, returns, reversals, receipts (split across 4 files)
 │   │   ├── payment-requests.js # Confirm / reject members' Give Payment requests (inside Collect)
 │   │   ├── log.js          # Monthly settlement report + print PDF layout
 │   │   ├── announcements.js # Post, pin, delete mess-wide notices

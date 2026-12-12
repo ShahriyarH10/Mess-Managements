@@ -203,7 +203,7 @@ function paintMessLogo() {
   ["app-logo-icon", "mob-logo-icon"].forEach(id => {
     const el = document.getElementById(id); if (!el) return;
     el.classList.toggle("has-photo", !!_messPhotoUrl);
-    el.innerHTML = _messPhotoUrl ? `<img src="${_messPhotoUrl}" alt=""/>` : "";
+    el.innerHTML = _messPhotoUrl ? `<img src="${escapeHtml(_messPhotoUrl)}" alt=""/>` : "";
     if (!_messPhotoUrl) el.textContent = letter;
   });
 }

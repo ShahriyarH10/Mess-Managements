@@ -58,6 +58,10 @@ mess-manager/
     │   ├── announcements.js      ← Messages: post, pin, expire and delete notices (broadcasts)
     │   ├── notifications.js      ← View/approve/reject member requests (meal, bazar, bill payment)
     │   ├── payment-requests.js   ← Confirm/reject members' Give Payment requests (listed on the Collect page)
+    │   ├── collect.js            ← Collect page: table, month load, collect-payment save
+    │   ├── collect-reverse.js    ← Reverse a receipt; find/remove duplicate receipts
+    │   ├── collect-returns.js    ← Return Amount table (change/credit given back) + change receipts
+    │   ├── collect-credit.js     ← Credit receipt modal/copy/print
     │   └── members.js            ← Add/edit/delete members, transfer role, settings page
     │
     └── member/                   ← Only loaded/used when role === "member"

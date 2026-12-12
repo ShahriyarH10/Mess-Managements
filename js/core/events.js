@@ -43,7 +43,7 @@
     "closeLandingDrawer", "closeMobileMore", "closeModal", "confirmPaymentRequest", "copyChangeReceipt",
     "copyCollectReceipt", "copyCreditReceipt", "copyMessWifi", "copyReceiptLink", "copyReceiptLinkFor",
     "delBazar", "delMeal", "deleteBroadcastMsg", "deleteFundEntry", "doChangePassword", "doCreateMess",
-    "doExportReport", "doLogin", "doLogout", "doManagerResetPassword", "doTransferRole", "fillBpDue",
+    "doExportCsv", "doExportReport", "doLogin", "doLogout", "doManagerResetPassword", "doTransferRole", "fillBpDue",
     "fillMyBazarFromDate", "fillMyMealFromDate", "filterAuditCategory", "insertMd", "loadAbsenceCalendar",
     "loadAuditEntries", "loadBazarDate", "loadCollectMonth", "loadGivePayment", "loadLog", "loadMealDate",
     "loadMessOverview", "loadMyMonthLog", "loadRentMonth", "loadUtilityGroup", "loadUtilityPayments",
