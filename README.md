@@ -314,6 +314,7 @@ sequenceDiagram
    — and `supabase/member-payments.sql` for **Give Payment** (member payment requests the manager confirms; the mobile app shares this table, so skip it if you already ran it)
    — then `supabase/receipts.sql` for **receipts**: stores the manager's Collect Payment receipts too and records who generated each one (powers **My Receipts** and receipt links)
    — and `supabase/member-photos.sql` for **member profile photos** (adds `members.photo`; the app stores a small compressed image there)
+   — and `supabase/member-unique-names.sql` so the database refuses **duplicate member names/usernames** (case- and space-insensitive; stops and lists any existing duplicates to rename first)
 4. Go to **Project Settings → API** and copy your **Project URL** and **Anon/Public key**
 
 ### Step 2 — Configure
@@ -387,6 +388,7 @@ MessManager-v6/
     ├── member-payments.sql                 # member_payments table for Give Payment requests
     ├── receipts.sql                        # adds source / created_by to member_payments (manager receipts, links)
     ├── member-photos.sql                   # adds members.photo (160×160 JPEG data URL)
+    ├── member-unique-names.sql             # unique member name + username per mess, ignoring case/spaces
     ├── receipt-scans.sql                   # daily limits for the scan-receipt function
     ├── receipt-training.sql                # opt-in receipt photos + labels for fine-tuning (private bucket)
     ├── security-lockdown.sql               # Real per-mess RLS — run after mm-auth is live (see Security)

@@ -163,6 +163,12 @@ async function dbSaveMember(row) {
   for (let i = 0; i <= Object.keys(OPTIONAL_MEMBER_COLS).length; i++) {
     const { error } = await write(payload);
     if (!error) return;
+    // supabase/member-unique-names.sql: someone else saved the same name/username first
+    if (error.code === "23505") {
+      const msg = error.message || "";
+      if (msg.includes("members_mess_name_ci")) throw new Error("Another member (current or former) already has this name — add a surname or initial");
+      if (msg.includes("username")) throw new Error("Username taken (by a current or former member)");
+    }
     const col = Object.keys(OPTIONAL_MEMBER_COLS).find(c => c in payload && (error.message || "").includes(c));
     if (!col) throw error;
     if (col === "photo") throw new Error("Profile photos need a database update — run supabase/member-photos.sql");

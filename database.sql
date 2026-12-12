@@ -35,7 +35,7 @@ create table if not exists members (
   meal_default_night float default 1,
   photo      text,                       -- 160×160 JPEG data: URL (see supabase/member-photos.sql)
   left_at    date,                       -- set when removed: archived, never deleted (supabase/member-id-keys.sql)
-  unique(mess_id, username)
+  unique(mess_id, username)          -- plus case-insensitive name/username indexes: supabase/member-unique-names.sql
 );
 
 -- Migration: add meal_default_day if table already exists
