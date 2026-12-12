@@ -912,12 +912,12 @@ async function doChangePassword(memberId) {
   if (newPw === currentPw)       return showErr("New password must be different from current.");
 
   try {
-    const r = await mmAuth("change_password", { current: currentPw, next: newPw }, _getSessionToken());
+    const r = await mmAuth("change_password", { current: currentPw, next: newPw }, await getAccessToken());
     if (!r.unavailable) {
       if (r.error) return showErr(r.error);
       // The server ends every other session on a password change and sends this
       // device a fresh token — store it before making any more requests.
-      if (r.token) saveSession(currentUser, currentMess, r.token);
+      if (r.token) saveSession(currentUser, currentMess, r.token, r.refresh || null);
     } else {
       // Sandbox only (mmAuth never reports "unavailable" for a real account).
       const { data: member } = await getClient().from("members").select("id, password")

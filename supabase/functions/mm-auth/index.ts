@@ -5,9 +5,15 @@
 //   POST { action: "login",           username, password }
 //   POST { action: "create_mess",     messName, location, name, username, password }
 //   POST { action: "change_password", current, next }        (Authorization: Bearer <session token>)
-//   POST { action: "logout" }                                 (Authorization: Bearer <session token>)
+//   POST { action: "refresh",         refresh }                → { token, refresh, user }
+//   POST { action: "logout",          refresh? }               (Authorization: Bearer <session token>)
 //
-// → { token, user: { name, username, role, memberId }, mess }   or   { error }
+// → { token, refresh, user: { name, username, role, memberId }, mess }   or   { error }
+//
+// token is a 15-minute access token (JWT). refresh is a single-use random secret that
+// "refresh" swaps for a new token AND a new refresh secret (rotation). Presenting a
+// refresh secret that was already swapped means it was copied: the whole sign-in
+// (family) is revoked. Needs supabase/refresh-tokens.sql.
 //
 // Passwords never leave this function: members.password is read with the service role
 // (supabase/security-lockdown.sql hides that column from browsers). Failed sign-ins are
@@ -144,7 +150,12 @@ function withCors(req: Request, res: Response) {
   }
   return res;
 }
-const TTL_SECONDS = 60 * 60 * 24 * 7;       // 7 days, same as the app's SESSION_TTL_MS
+const TTL_SECONDS = 15 * 60;                // access token: 15 minutes (js/core/config.js refreshes it)
+const REFRESH_IDLE_DAYS = 7;                // a sign-in unused this long ends
+const REFRESH_MAX_DAYS = 30;                // and every sign-in ends after this, used or not
+// Two tabs can race to swap the same refresh secret. A second swap this soon after the
+// first is answered "retry" (no new token, family kept) instead of being treated as theft.
+const REUSE_GRACE_MS = 10_000;
 // Lockout is per (address, username) so a stranger can't lock someone else out;
 // a much higher per-username ceiling still stops a spread-out guessing attack. That
 // ceiling doesn't apply on an address the user signed in from in the last KNOWN_DAYS,
@@ -246,8 +257,28 @@ async function recordAttempt(key: string, ok: boolean) {
   if (error) console.warn("[mm-auth] attempt not recorded:", error.message);
 }
 
+/* ── Refresh tokens (refresh_tokens: only the SHA-256 of each secret is stored) ── */
+const sha256Hex = async (s: string) => toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s))));
+async function issueRefresh(memberId: string, family: string = crypto.randomUUID(), familyStarted?: string) {
+  const secret = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const now = Date.now();
+  const started = familyStarted ?? new Date(now).toISOString();
+  const end = Math.min(now + REFRESH_IDLE_DAYS * 86400000, new Date(started).getTime() + REFRESH_MAX_DAYS * 86400000);
+  const { error } = await db.from("refresh_tokens").insert({
+    family, member_id: memberId, token_hash: await sha256Hex(secret),
+    family_started: started, expires_at: new Date(end).toISOString(),
+  });
+  if (error) throw new Error("refresh token not stored: " + error.message);
+  return secret;
+}
+async function revokeFamily(family: string) {
+  await db.from("refresh_tokens").update({ revoked_at: new Date().toISOString() }).eq("family", family).is("revoked_at", null);
+}
+const accessToken = (m: any) => signToken({ sub: m.id, member_id: m.id, mess_id: m.mess_id, app_role: m.role });
+
 const sessionFor = async (m: any, mess: any) => ({
-  token: await signToken({ sub: m.id, member_id: m.id, mess_id: m.mess_id, app_role: m.role }),
+  token: await accessToken(m),
+  refresh: await issueRefresh(m.id),
   user: { name: m.name, username: m.username, role: m.role, memberId: m.id },
   mess,
 });
@@ -352,13 +383,62 @@ async function changePassword(body: any, auth: string | null) {
   const { error } = await db.from("members").update({ password: await hashPassword(next) }).eq("id", m.id);
   if (error) return json({ error: "Could not save the new password." }, 500);
   await recordAttempt(key, true);
+  // Every other sign-in of this member ends; this device starts a new one.
+  await db.from("refresh_tokens").update({ revoked_at: new Date().toISOString() })
+    .eq("member_id", m.id).is("revoked_at", null);
   const { password: _drop, left_at: _l, ...member } = m;
-  return json({ ok: true, token: (await sessionFor(member, null)).token });
+  const s = await sessionFor(member, null);
+  return json({ ok: true, token: s.token, refresh: s.refresh });
+}
+
+/* Swap a refresh secret for a new access token + a new refresh secret. */
+async function refresh(body: any) {
+  const secret = String(body.refresh ?? "");
+  const again = () => json({ error: "Please sign in again." }, 401);
+  if (!secret || secret.length > 128) return again();
+  const hash = await sha256Hex(secret);
+  const nowIso = new Date().toISOString();
+  // Claim it atomically: only one request can flip used_at from null.
+  const { data: row, error } = await db.from("refresh_tokens").update({ used_at: nowIso })
+    .eq("token_hash", hash).is("used_at", null).is("revoked_at", null).gt("expires_at", nowIso)
+    .select("family, member_id, family_started").maybeSingle();
+  if (error) return json({ error: "Sign-in is unavailable right now." }, 500);
+  if (!row) {
+    const { data: old } = await db.from("refresh_tokens").select("family, used_at, revoked_at")
+      .eq("token_hash", hash).maybeSingle();
+    if (old?.used_at && !old.revoked_at) {
+      if (Date.now() - new Date(old.used_at).getTime() < REUSE_GRACE_MS) {
+        return json({ error: "Already refreshed.", retry: true }, 409);
+      }
+      console.warn("[mm-auth] refresh token reused: sign-in revoked", old.family);
+      await revokeFamily(old.family);
+    }
+    return again();
+  }
+  const { data: m } = await db.from("members").select("id, mess_id, name, username, role, left_at, session_valid_after")
+    .eq("id", row.member_id).maybeSingle();
+  // Same cut-off as access tokens: the sign-in must be newer than the last password /
+  // role / membership change (compared in whole seconds, like iat).
+  const started = Math.floor(new Date(row.family_started).getTime() / 1000);
+  const cutoff = m?.session_valid_after ? Math.floor(new Date(m.session_valid_after).getTime() / 1000) : 0;
+  if (!m || m.left_at || started < cutoff) { await revokeFamily(row.family); return again(); }
+  return json({
+    token: await accessToken(m),
+    refresh: await issueRefresh(m.id, row.family, row.family_started),
+    user: { name: m.name, username: m.username, role: m.role, memberId: m.id },
+  });
 }
 
 /* Sign out: revoke this token on the server, so a copy of it (stolen, or left on a shared
    device) stops working at once instead of at its expiry. Needs session-revocation.sql. */
-async function logout(auth: string | null) {
+async function logout(body: any, auth: string | null) {
+  // The refresh secret ends the sign-in itself (works even when the access token expired).
+  const secret = String(body?.refresh ?? "");
+  if (secret && secret.length <= 128) {
+    const { data: rt } = await db.from("refresh_tokens").select("family").eq("token_hash", await sha256Hex(secret)).maybeSingle();
+    if (rt) await revokeFamily(rt.family);
+  }
+  await db.from("refresh_tokens").delete().lt("expires_at", new Date(Date.now() - 86400000).toISOString());
   const claims = auth ? await verifySession(bearer(auth), jwtSecret(), db) : null;
   if (!claims?.jti) return json({ ok: true });   // already invalid, or an old token without an id
   const { error } = await db.from("revoked_sessions").upsert({
@@ -382,7 +462,8 @@ async function handle(req: Request): Promise<Response> {
       case "login":           return await login(body, clientIp(req));
       case "create_mess":     return await createMess(body, clientIp(req));
       case "change_password": return await changePassword(body, req.headers.get("authorization"));
-      case "logout":          return await logout(req.headers.get("authorization"));
+      case "refresh":         return await refresh(body);
+      case "logout":          return await logout(body, req.headers.get("authorization"));
       default:                return json({ error: "Unknown action" }, 400);
     }
   } catch (e) {

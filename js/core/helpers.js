@@ -190,10 +190,14 @@ function closeLandingDrawer() {
 
 /* SESSION — one per world. live: localStorage (30 days) · sandbox: sessionStorage (tab lifetime).
    Loading is done by Router.selectWorld(). */
-function saveSession(u, m, jwt = null) {
+// refresh: the mm-auth refresh secret; left out, the stored one is kept (most callers
+// only re-save the user or mess after an edit).
+function saveSession(u, m, jwt = null, refresh) {
   currentUser = u; currentMess = m;
   const demo = MM_MODE === "demo";
-  const payload = { u, m, jwt, exp: Date.now() + SESSION_TTL_MS };
+  const prev = demo ? null : readStoredSession("live");
+  if (refresh === undefined) refresh = prev?.refresh || null;
+  const payload = { u, m, jwt, refresh: demo ? null : refresh, exp: prev?.refresh && refresh === prev.refresh && prev.exp ? prev.exp : Date.now() + SESSION_TTL_MS };
   try {
     (demo ? sessionStorage : localStorage).setItem(demo ? DEMO_SESSION_KEY : SESSION_KEY, JSON.stringify(payload));
   } catch (_) { /* storage blocked — session lives in memory for this page only */ }

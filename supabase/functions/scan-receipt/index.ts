@@ -305,7 +305,12 @@ async function handle(req: Request): Promise<Response> {
 
   // 3. Daily limits (each scan costs money). Counted before the call, so failed scans count too.
   // Record the scan BEFORE counting, so parallel requests can't all slip under the limit.
-  await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId });
+  // Fail closed: if the scan can't be recorded, the limit can't be enforced either.
+  const rec = await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId });
+  if (rec.error) {
+    console.error("scan-receipt: could not record scan", rec.error.message);
+    return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
+  }
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const [mine, mess] = await Promise.all([
     db.from("receipt_scans").select("id", { count: "exact", head: true }).eq("member_id", memberId).gte("created_at", since),
@@ -341,7 +346,10 @@ async function handle(req: Request): Promise<Response> {
     const text = response.content.find(b => b.type === "text");
     if (!text || text.type !== "text") return json({ error: "No result. Try a clearer photo." }, 502);
 
-    const receipt = JSON.parse(text.text);
+    // The photo's text steers the model, so treat its output as untrusted: same
+    // shape, lengths and number ranges as a training label, nothing else passes.
+    const receipt = cleanReceipt(JSON.parse(text.text), true);
+    if (!receipt) return json({ error: "No result. Try a clearer photo." }, 502);
     return json({ receipt });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return json({ error: "The reader is busy. Try again in a minute." }, 503);

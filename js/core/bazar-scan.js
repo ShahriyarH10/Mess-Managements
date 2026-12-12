@@ -107,7 +107,7 @@ async function _bzsScan(photo) {
       notes: "Sandbox: this is a sample reading. In the real app your photo is read automatically.",
     } };
   }
-  const token = _getSessionToken();
+  const token = await getAccessToken();
   if (!token) return { error: "Sign out and sign in again to use receipt scanning" };
   let res;
   try {
@@ -278,7 +278,7 @@ function _bzsLabel(chosenDate) {
 /* Upload after a successful save. Never blocks or undoes the save. */
 async function _bzsContribute(payload) {
   if (MM_MODE === "demo") return;              // sandbox: nothing leaves the browser
-  const token = _getSessionToken();
+  const token = await getAccessToken();
   if (!token) return;
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/scan-receipt`, {

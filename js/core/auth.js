@@ -32,10 +32,10 @@ async function mmAuth(action, payload, token) {
       body: JSON.stringify({ action, ...payload }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok && !data.error) return { error: MM_AUTH_DOWN };
-    return data;
+    if (!res.ok && !data.error) return { error: MM_AUTH_DOWN, status: res.status };
+    return { ...data, status: res.status };
   } catch (_) {
-    return { error: MM_AUTH_DOWN };   // offline
+    return { error: MM_AUTH_DOWN, status: 0 };   // offline
   }
 }
 
@@ -62,7 +62,7 @@ async function doCreateMess() {
     if (!r.unavailable) {
       if (r.error) { showCreateError(r.error); return; }
       toast("Mess created! Signing you in…", "success");
-      saveSession(r.user, r.mess, r.token);
+      saveSession(r.user, r.mess, r.token, r.refresh);
       await bootApp(); return;
     }
     const hashedPw = await hashPassword(password);
@@ -109,7 +109,7 @@ async function doLogin() {
     if (!r.unavailable) {
       if (r.error) { showLoginError(r.error); return; }
       resetLoginAttempts();
-      saveSession(r.user, r.mess, r.token);
+      saveSession(r.user, r.mess, r.token, r.refresh);
       await bootApp(); return;
     }
 
@@ -168,8 +168,8 @@ function doLogout() {
   // End the session on the server too (mm-auth revokes this token), so a copy of it
   // stops working now rather than at its expiry. Fire-and-forget: signing out on this
   // device never waits for, or depends on, the network.
-  const token = MM_MODE === "demo" ? null : _getSessionToken();
-  if (token) mmAuth("logout", {}, token).catch(() => {});
+  const live = MM_MODE === "demo" ? null : readStoredSession("live");
+  if (live?.jwt) mmAuth("logout", { refresh: live.refresh || undefined }, live.jwt).catch(() => {});
   if (typeof closeMobileMore === "function") closeMobileMore();
   const drawer = document.getElementById("mobile-nav-drawer");
   if (drawer) drawer.classList.remove("open");

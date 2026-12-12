@@ -12,7 +12,7 @@ const SUPABASE_KEY = "sb_publishable__22c2PXW3UFp8RGF_C1rpQ_uvcyFXnb"; // publis
 let MM_MODE = "demo";   // current backend mode
 let sb = null;          // anon client (live) or mock client (demo) — set by useBackend()
 let _demoDb = null;     // demo data store; null → re-seed on next useBackend("demo")
-let _authedClient = null, _authedToken = null, _anonClient = null;
+let _authedClient = null, _anonClient = null;
 
 async function useBackend(mode) {
   if (mode === "live" && !MM_ENV.liveLogin) mode = "demo"; // sandbox-only builds never build a live client
@@ -37,27 +37,69 @@ function resetDemoData() { _demoDb = null; if (window.MMDemo) MMDemo.clear(); }
 
 // Every client is wrapped by MemberKeys (js/core/member-keys.js): member records are
 // stored by member id and handed to the pages by name.
-// Returns the mess-scoped client. Live: authenticated with the signed session JWT
-// (cached per token — it used to be re-created on every query). Demo: the mock.
+// Returns the mess-scoped client. Live: one client for the page, which asks
+// getAccessToken() before EVERY request, so it always sends a current token. Demo: the mock.
 function getClient() {
   if (MM_MODE === "demo") return sb;
-  const token = _getSessionToken();
-  if (!token) return sb;
-  if (_authedToken !== token) {
-    _authedToken = token;
-    _authedClient = MemberKeys.wrap(supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "mm-authed" },
-    }));
-  }
+  if (!_getSessionToken()) return sb;
+  _authedClient = _authedClient || MemberKeys.wrap(supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    accessToken: () => getAccessToken(),
+  }));
   return _authedClient;
 }
 
-/* Claims inside the live session token (mm-auth), or null. */
-function _tokenClaims() {
-  const t = _getSessionToken();
+/* Claims inside a session token (mm-auth), or null. */
+function _claimsOf(t) {
   if (!t) return null;
   try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch (_) { return null; }
+}
+function _tokenClaims() { return _claimsOf(_getSessionToken()); }
+
+/* ═══════════════════════════════════════════
+   ACCESS TOKEN — 15 minutes, renewed with the refresh secret (mm-auth "refresh").
+   The refresh secret is single-use: each renewal returns a new one. Presenting a used
+   one again tells the server a copy exists elsewhere, and it ends that sign-in. So
+   renewals are serialised: one per page (_refreshing) and one across tabs (Web Locks);
+   a tab that waited re-reads storage and uses what the other tab just got.
+═══════════════════════════════════════════ */
+const ACCESS_SKEW_S = 60;   // renew a minute early: clocks drift, requests take time
+const _tokenLive = (t, skew = 0) => { const c = _claimsOf(t); return !!c && typeof c.exp === "number" && c.exp - skew > Date.now() / 1000; };
+let _refreshing = null;
+
+async function getAccessToken() {
+  if (MM_MODE !== "live") return null;
+  const t = _getSessionToken();
+  if (!t || _tokenLive(t, ACCESS_SKEW_S)) return t;
+  return _refreshing || (_refreshing = _refreshSession().finally(() => { _refreshing = null; }));
+}
+
+async function _refreshSession() {
+  const run = async () => {
+    const p = readStoredSession("live");
+    if (!p?.jwt) return null;
+    if (_tokenLive(p.jwt, ACCESS_SKEW_S)) return p.jwt;           // another tab renewed it
+    if (!p.refresh) {                                            // session from before refresh tokens
+      if (_tokenLive(p.jwt)) return p.jwt;
+      _sessionEnded(); return null;
+    }
+    const r = await mmAuth("refresh", { refresh: p.refresh });
+    if (MM_MODE !== "live") return null;                         // left for the sandbox meanwhile
+    if (r.token && r.refresh) {
+      saveSession(currentUser || p.u, currentMess || p.m, r.token, r.refresh);
+      return r.token;
+    }
+    if (r.status === 401) { _sessionEnded(); return null; }
+    // 409 (another tab is mid-renewal, no Web Locks), offline, or a server error:
+    // keep the sign-in and use what's stored; the next request tries again.
+    return readStoredSession("live")?.jwt || p.jwt;
+  };
+  return navigator.locks?.request ? navigator.locks.request("mm-refresh", run) : run();
+}
+
+function _sessionEnded() {
+  clearSession();
+  if (typeof Router !== "undefined") { Router.resetShell(); Router.go("login"); }
+  setTimeout(() => typeof toast === "function" && toast("Your session has ended — please sign in again.", "error"), 50);
 }
 
 function _getSessionToken() {
@@ -126,11 +168,11 @@ function hexToBytes(hex) {
 }
 
 /* ═══════════════════════════════════════════
-   SESSION — 30-day expiry, localStorage only
-   (sessionStorage copy removed — shared devices
-    should always sign out explicitly)
+   SESSION — localStorage only. The stored access token lasts 15 minutes; the
+   sign-in itself lasts while its refresh secret is used at least once a week,
+   at most 30 days (mm-auth REFRESH_IDLE_DAYS / REFRESH_MAX_DAYS).
 ═══════════════════════════════════════════ */
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;   // matches mm-auth's TTL_SECONDS
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;  // matches mm-auth's REFRESH_MAX_DAYS
 
 /* ═══════════════════════════════════════════
    LOGIN RATE LIMITING CONSTANTS
