@@ -19,7 +19,8 @@ export function loadHelpers() {
     navigator: inert, location: inert, matchMedia: () => ({ matches: false, addEventListener() {} }),
     setTimeout, clearTimeout, URL, crypto: globalThis.crypto, TextEncoder, TextDecoder,
   });
-  vm.runInContext("var members = []; var formerMembers = [];", ctx);
+  // `members` is declared by config.js; `formerMembers` lives in a page script not loaded here.
+  vm.runInContext("var formerMembers = [];", ctx);
   for (const f of FILES) vm.runInContext(readFileSync(root + f, "utf8"), ctx, { filename: f });
   const get = (expr) => vm.runInContext(expr, ctx);
   return {
