@@ -249,6 +249,43 @@ function requireManager(fnName) {
   return true;
 }
 
+/* DIALOG FOCUS — move focus into an opened dialog, keep Tab inside it, close on
+   Escape, and hand focus back to whatever opened it (WCAG 2.1.2 / 2.4.3). */
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const _dialogStack = [];
+function focusDialog(bg, preferSel) {
+  const i = _dialogStack.findIndex(d => d.bg === bg);
+  if (i < 0) _dialogStack.push({ bg, opener: document.activeElement });
+  requestAnimationFrame(() => {
+    if (!bg.classList.contains("open")) return;
+    const target = (preferSel && bg.querySelector(preferSel)) || bg.querySelector(FOCUSABLE);
+    if (target) target.focus({ preventScroll: true });
+    else { bg.setAttribute("tabindex", "-1"); bg.focus({ preventScroll: true }); }
+  });
+}
+function releaseDialog(bg) {
+  const i = _dialogStack.findIndex(d => d.bg === bg);
+  if (i < 0) return;
+  const { opener } = _dialogStack.splice(i, 1)[0];
+  if (opener && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", (e) => {
+  const top = _dialogStack[_dialogStack.length - 1];
+  if (!top || !top.bg.classList.contains("open")) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    if (top.bg.id === "confirm-bg") closeConfirm(); else if (top.bg.id === "modal-bg") closeModal();
+    return;
+  }
+  if (e.key !== "Tab") return;
+  const items = [...top.bg.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+  if (!items.length) { e.preventDefault(); return; }
+  const first = items[0], last = items[items.length - 1];
+  if (!top.bg.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+
 /* MODAL */
 function openModal() {
   const bg = document.getElementById("modal-bg"), m = bg.querySelector(".modal");
@@ -256,6 +293,7 @@ function openModal() {
   clearTimeout(m?._widthT);
   if (m) m.style.width = "";
   bg.classList.add("open");
+  focusDialog(bg, "input:not([type=hidden]):not([disabled]),select,textarea");
 }
 function closeModal() {
   const bg = document.getElementById("modal-bg"), m = bg.querySelector(".modal");
@@ -267,6 +305,7 @@ function closeModal() {
     m._widthT = setTimeout(() => { m.style.width = ""; }, CLOSE_MS);
   }
   animateClose(bg);
+  releaseDialog(bg);
 }
 
 /* TOAST */
@@ -278,6 +317,7 @@ function toast(msg, type) {
   // plain text only: markup (an icon passed by mistake) is dropped, never shown as code
   const text = escapeHtml(MemberKeys.unescape(stripEmoji(String(msg ?? "").replace(/<\/?[a-z][^>]*>/gi, ""))));
   el.innerHTML = `${ic(TOAST_ICON[type] || "info")}<span>${text}</span>`;
+  el.setAttribute("aria-live", type === "error" ? "assertive" : "polite");
   el.className = "show" + (type ? " " + type : "");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.className = "", 3200);
@@ -306,8 +346,8 @@ function showConfirm({ title, body, confirmLabel = "Confirm", danger = false, on
   const bg = document.getElementById("confirm-bg");
   const content = document.getElementById("confirm-content");
   content.innerHTML = `
-    <div class="confirm-title">${escapeHtml(stripEmoji(title))}</div>
-    <div class="confirm-body">${escapeHtml(stripEmoji(body))}</div>
+    <div class="confirm-title" id="confirm-title">${escapeHtml(stripEmoji(title))}</div>
+    <div class="confirm-body" id="confirm-body">${escapeHtml(stripEmoji(body))}</div>
     <div class="confirm-actions">
       <button class="btn btn-ghost" data-on-click="closeConfirm()">Cancel</button>
       <button class="btn ${danger ? "btn-danger" : "btn-primary"}" id="confirm-ok-btn">${escapeHtml(stripEmoji(confirmLabel))}</button>
@@ -315,9 +355,13 @@ function showConfirm({ title, body, confirmLabel = "Confirm", danger = false, on
   document.getElementById("confirm-ok-btn").onclick = () => { closeConfirm(); onConfirm(); };
   cancelClose(bg);
   bg.classList.add("open");
+  // destructive confirms start on Cancel, so Enter never deletes by accident
+  focusDialog(bg, danger ? ".btn-ghost" : "#confirm-ok-btn");
 }
 function closeConfirm() {
-  animateClose(document.getElementById("confirm-bg"));
+  const bg = document.getElementById("confirm-bg");
+  animateClose(bg);
+  releaseDialog(bg);
 }
 
 /* CALCULATION HELPERS */

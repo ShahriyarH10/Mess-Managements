@@ -149,9 +149,9 @@ async function renderDashboard(el) {
   const outstanding = round2(Math.max(0, totalRentDue - totalRentPaid) + Math.max(0, totalUtil - totalUtilPaid));
   const utilDueCount = Math.max(0, members.length - utilPaidCount - utilPartCount);
 
-  const kpi = (cls, icon, label, value, sub, graphic) => `
+  const kpi = (cls, icon, label, value, sub, graphic, hint) => `
     <div class="dk-card ${cls}">
-      <div class="dk-head"><span class="dk-ico">${icon}</span><span class="dk-label">${label}</span></div>
+      <div class="dk-head"><span class="dk-ico">${icon}</span><span class="dk-label"${hint ? ` title="${hint}"` : ""}>${label}${hint ? `<span class="sr-only"> (${hint})</span>` : ""}</span></div>
       <div class="stat-value dk-value">${value}</div>
       <div class="dk-sub">${sub}</div>
       ${graphic}
@@ -198,7 +198,7 @@ async function renderDashboard(el) {
     <!-- ── KPIs ── -->
     <div class="stat-grid dk-kpis">
       ${kpi("dk-meal",  ic("meal"), "Meals",     round2(totalMeals), `${pace}/day · ${trend(pace, prevPace, null)}`, buildSparkline(mealSeries, "var(--c-meal)"))}
-      ${kpi("dk-meal",  ic("chart"), "Meal rate", fmtTk(mealRate),   trend(mealRate, prevMealRate, "down"),             buildSparkline(rateSeries, "var(--c-meal)"))}
+      ${kpi("dk-meal",  ic("chart"), "Meal rate", fmtTk(mealRate),   trend(mealRate, prevMealRate, "down"),             buildSparkline(rateSeries, "var(--c-meal)"), "Total bazar spent this month divided by total meals eaten")}
       ${kpi("dk-bazar", ic("cart"), "Bazar",     fmtTk(totalBazar), `${fmtTk(bzPace)}/day · ${trend(bzPace, prevBzPace, null)}`, buildSparkline(bazarSeries, "var(--c-bazar)"))}
       ${kpi("dk-gray",  ic("calendar"), "Days logged", daysLogged, `of ${daysGone} so far · ${daysInMonth - daysGone} left`,
         `<div class="dk-bar dk-bar-kpi"><i style="width:${logPct}%;background:${logPct >= 100 ? "var(--green)" : "var(--blue)"}"></i></div>`)}
@@ -209,7 +209,7 @@ async function renderDashboard(el) {
       <div class="card dk-today">
         <div class="dk-card-title">
           <span><span class="dk-live"></span>${isNextDay ? "Tomorrow" : "Today"} · ${new Date(displayStr + "T00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</span>
-          <button class="btn btn-ghost btn-sm" data-on-click="navigate('meals')">${todayRec ? "Edit" : "Add"}</button>
+          <button class="btn btn-ghost btn-sm" data-on-click="navigate('meals')">${todayRec ? "Edit meals" : "Add meals"}</button>
         </div>
         ${todayRec ? `
         <div class="dk-today-nums">
@@ -223,7 +223,7 @@ async function renderDashboard(el) {
             return `<div class="dk-eater${off ? " dk-off" : ""}" title="${escapeHtml(m.name)}: day ${pt.day}, night ${pt.night}">
               <span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>
               <span class="dk-eater-name">${escapeHtml(m.name)}</span>
-              <span class="dk-dn">${off ? `<i class="dk-absent">Off</i>` : `<i class="${pt.day ? "on-d" : ""}">D${pt.day > 1 ? pt.day : ""}</i><i class="${pt.night ? "on-n" : ""}">N${pt.night > 1 ? pt.night : ""}</i>`}</span>
+              <span class="dk-dn" aria-label="${off ? "No meals" : `Day ${pt.day}, night ${pt.night}`}">${off ? `<i class="dk-absent" aria-hidden="true">Off</i>` : `<i class="${pt.day ? "on-d" : "dk-skip"}" aria-hidden="true">D${pt.day > 1 ? pt.day : ""}</i><i class="${pt.night ? "on-n" : "dk-skip"}" aria-hidden="true">N${pt.night > 1 ? pt.night : ""}</i>`}</span>
             </div>`;
           }).join("")}
         </div>` : `
@@ -242,7 +242,7 @@ async function renderDashboard(el) {
             const d = i + 1, v = round2(dayMealMap[d] || 0), future = d > daysGone;
             const a = v ? (0.22 + (v / maxDayMeal) * 0.78).toFixed(2) : 0;
             return `<div class="dk-day glass-cell${d === todayDay ? " dk-today-cell is-today" : ""}${future ? " dk-future" : ""}" title="${MONTHS[month]} ${d}: ${v} meals"
-              ${v ? `style="--a:${a}"` : ""}><span class="glass-num" aria-hidden="true">${d}</span><span class="sr-only">${d}</span>${v ? `<b>${v}</b>` : ""}</div>`;
+              ${v ? `style="--a:${a}"` : ""}><span class="glass-num" aria-hidden="true">${d}</span><span class="sr-only">${MONTHS[month]} ${d}: ${future ? "upcoming" : v + " meals"}</span>${v ? `<b aria-hidden="true">${v}</b>` : ""}</div>`;
           }).join("")}
         </div>
       </div>

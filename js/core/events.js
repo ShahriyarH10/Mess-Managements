@@ -58,7 +58,7 @@
     "resetAuditFilters", "resetDemo", "restoreMember", "reverseReceipt", "reverseReturnCard", "saveBazar",
     "saveBazarScan", "saveCollectRow", "saveFundEntry", "saveMeals", "saveMessRules", "saveMyBazarEntry",
     "saveMyMealEntry", "saveMyPaymentEntry", "saveRent", "saveReturnRow", "saveUtilityGroup",
-    "saveUtilityPayments", "selectProfile", "sendBroadcast", "setAllMeals", "setAnalyticsRange",
+    "saveUtilityPayments", "selectProfile", "sendBroadcast", "setAllMeals", "copyPrevDayMeals", "setAnalyticsRange",
     "setAuditRange", "setBcPriority", "setFundType", "setNotifFilter", "setProfileSort", "setRulesTab",
     "setSubManager", "showMessInfoModal", "showMoreNotifications", "showMySettlementBreakdown",
     "showPaymentReceipt", "showSettlementBreakdown", "stepEntry", "stepMyMeal", "submitGivePayment",

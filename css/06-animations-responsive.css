@@ -191,3 +191,11 @@
   .modal.modal-wide{max-width:96vw;}
   .tbl-wrap table{font-size:13px;min-width:max-content;}
 }
+
+/* Touch targets (WCAG 2.5.5 / Fitts's law): on touch screens, grow small controls
+   to ~44px. Desktop with a mouse keeps the denser layout. */
+@media (pointer:coarse){
+  .btn-sm,.ml-chip,.an-seg-btn,.nav-item,.theme-toggle-btn,.logout-btn,.bzs-btn{min-height:44px;}
+  .btn-icon,.ms-btn,.mob-drawer-close,.mob-theme-btn,.auth-theme-btn,.land-nav-theme{min-width:44px;min-height:44px;}
+  .meal-num-input{min-height:44px;}
+}

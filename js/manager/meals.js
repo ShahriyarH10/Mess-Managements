@@ -39,6 +39,7 @@ async function renderMeals(el) {
           <button class="ml-chip" data-on-click="setAllMeals('night',1)">Night → 1</button>
           <button class="ml-chip" data-on-click="setAllMeals('both',1)">Both → 1</button>
           <button class="ml-chip" data-on-click="setAllMeals('both',0)">Clear</button>
+          <button class="ml-chip" id="meal-copy-prev" data-on-click="copyPrevDayMeals()" title="Fill the grid with the meals saved for the day before. Nothing is saved until you press Save meals.">${ic("copy")} Same as yesterday</button>
         </div>
         <div class="ent-grid" id="meal-grid"></div>
         <div class="ent-foot">
@@ -96,12 +97,12 @@ function buildMealGrid() {
   const g=document.getElementById("meal-grid"); if(!g) return;
   const abDay   = window._absentDay   || {};
   const abNight = window._absentNight || {};
-  const step = (id, val, absent, label) => `
+  const step = (id, val, absent, label, name = String(label).replace(/<[^>]*>/g, "").trim()) => `
     <div class="ent-row${absent ? " ent-absent" : ""}">
       <span class="ent-lbl">${label}</span>
-      <button class="ms-btn ent-btn" data-on-click="stepEntry('${id}',-1)" aria-label="Less">−</button>
-      <input type="number" class="meal-num-input" id="${id}" min="0" max="4" step="0.5" value="${val}" data-on-input="updMealSum()"/>
-      <button class="ms-btn ent-btn" data-on-click="stepEntry('${id}',1)" aria-label="More">+</button>
+      <button class="ms-btn ent-btn" data-on-click="stepEntry('${id}',-1)" aria-label="Fewer ${name.toLowerCase()} meals">−</button>
+      <input type="number" inputmode="decimal" class="meal-num-input" id="${id}" min="0" max="4" step="0.5" value="${val}" aria-label="${name} meals" data-on-input="updMealSum()"/>
+      <button class="ms-btn ent-btn" data-on-click="stepEntry('${id}',1)" aria-label="More ${name.toLowerCase()} meals">+</button>
     </div>`;
   g.innerHTML=members.map((m,i)=>{
     const dA = abDay[m.id], nA = abNight[m.id], col = avatarCol(i);
@@ -135,7 +136,10 @@ function entNiceDate(d) {
 }
 function updMealSum() {
   let d=0,n=0,e=0;
-  members.forEach(m=>{ const dv=parseFloat(document.getElementById("md-"+m.id)?.value||0), nv=parseFloat(document.getElementById("mn-"+m.id)?.value||0); mealDayVals[m.id]=dv; mealNightVals[m.id]=nv; d+=dv; n+=nv; if(dv>0||nv>0) e++; });
+  // Keep typed counts in the same 0–4 range as the steppers, so a typo like "40" is never saved
+  const val = id => { const el=document.getElementById(id); if(!el) return 0; const v=parseFloat(el.value);
+    if (isNaN(v)) return 0; const c=Math.min(4,Math.max(0,v)); if (c!==v) { el.value=c; toast("Meals per slot must be between 0 and 4"); } return c; };
+  members.forEach(m=>{ const dv=val("md-"+m.id), nv=val("mn-"+m.id); mealDayVals[m.id]=dv; mealNightVals[m.id]=nv; d+=dv; n+=nv; if(dv>0||nv>0) e++; });
   const te=document.getElementById("mt-total"),td=document.getElementById("mt-day"),tn=document.getElementById("mt-night"),ce=document.getElementById("mt-eating");
   if(te) te.textContent=round2(d+n); if(td) td.textContent=round2(d); if(tn) tn.textContent=round2(n); if(ce) ce.textContent=e;
 }
@@ -148,8 +152,41 @@ function setAllMeals(target,v) {
   });
   updMealSum();
 }
+/* "Same as yesterday": copy the previous day's saved meals into the grid for review.
+   Members marked off for the selected day stay at 0; nothing is saved until Save. */
+function prevDateOf(date) {
+  const [y, m, d] = date.split("-").map(Number), p = new Date(y, m - 1, d - 1);
+  return `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, "0")}-${String(p.getDate()).padStart(2, "0")}`;
+}
+function updCopyPrevLabel(date) {
+  const btn = document.getElementById("meal-copy-prev"); if (!btn) return;
+  const prev = prevDateOf(date);
+  btn.innerHTML = `${ic("copy")} ${date === today() ? "Same as yesterday" : "Same as " + escapeHtml(prev)}`;
+}
+async function copyPrevDayMeals() {
+  const date = document.getElementById("meal-date")?.value; if (!date) { toast("Select a date"); return; }
+  const prev = prevDateOf(date);
+  let rec;
+  try { rec = await mustRead(getClient().from("meals").select("meals").eq("mess_id", messId()).eq("date", prev).maybeSingle()); }
+  catch (_) { toast("Couldn't load meals for " + prev, "error"); return; }
+  const mObj = rec?.meals;
+  if (!mObj || !Object.keys(mObj).length) { toast("No meals saved for " + prev, "error"); return; }
+  const abD = window._absentDay || {}, abN = window._absentNight || {};
+  let skipped = 0;
+  members.forEach(m => {
+    const has = [m.name + "_day", m.name + "_night", m.name].some(k => mObj[k] != null);
+    const d = has ? Number(mObj[m.name + "_day"] ?? mObj[m.name] ?? 0) : 0;
+    const n = has ? Number(mObj[m.name + "_night"] ?? 0) : 0;
+    if ((abD[m.id] && d > 0) || (abN[m.id] && n > 0)) skipped++;
+    mealDayVals[m.id]   = abD[m.id] ? 0 : Math.min(4, Math.max(0, d));
+    mealNightVals[m.id] = abN[m.id] ? 0 : Math.min(4, Math.max(0, n));
+  });
+  buildMealGrid();
+  toast(`Copied meals from ${prev}${skipped ? ` (${skipped} marked off today kept at 0)` : ""}. Review, then Save meals.`, "success");
+}
 async function loadMealDate() {
   const date=document.getElementById("meal-date")?.value; if(!date) return;
+  updCopyPrevLabel(date);
 
   // Always clear absent flags first — prevents stale flags from previous date
   window._absentDay   = {};

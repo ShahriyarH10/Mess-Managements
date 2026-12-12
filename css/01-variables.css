@@ -54,7 +54,7 @@
   --border2:  rgba(255,255,255,0.13);
   --text:     #f0ede8;
   --text2:    #9a9690;
-  --text3:    #5c5a57;
+  --text3:    #86827c;
   --shadow:   rgba(0,0,0,0.5);
   --land-bg:  #0a0a0a;
 }
@@ -69,7 +69,7 @@
   --border2:  rgba(0,0,0,0.15);
   --text:     #1a1816;
   --text2:    #6b6560;
-  --text3:    #9a9690;
+  --text3:    #736d67;
   --shadow:   rgba(0,0,0,0.12);
   --land-bg:  #faf8f5;
   /* darker shades so status / category text stays readable on light backgrounds */
