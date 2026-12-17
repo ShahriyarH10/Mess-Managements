@@ -2,7 +2,8 @@
    DEMO — Seed data (fictional mess, relative dates)
 
    Dates are generated relative to "today" so the demo always looks current:
-   two full previous months + the current month so far. The generator is
+   the whole year so far (last year too in January, so the year recap is complete),
+   and at least two full previous months. The generator is
    deterministic (seeded PRNG), so every visitor sees the same numbers and a
    reload restores exactly this state.
    ═══════════════════════════════════════════════ */
@@ -43,16 +44,18 @@
     const todayStr = ymd(now);
     const curY = now.getFullYear(), curM = now.getMonth();
     const shift = (back) => { const d = new Date(curY, curM - back, 1); return { y: d.getFullYear(), m: d.getMonth() }; };
-    const months = [shift(2), shift(1), shift(0)].map(x => ({ ...x, key: mkey(x.y, x.m) }));
-    const [mA, mB, mC] = months; // two months ago, last month, this month
+    // back to January of the year the recap covers (js/member/recap-data.js), at least two months
+    const back = Math.max(2, curM === 0 ? 12 : curM);
+    const months = Array.from({ length: back + 1 }, (_, i) => shift(back - i)).map(x => ({ ...x, key: mkey(x.y, x.m) }));
+    const [mA, mB, mC] = months.slice(-3); // two months ago, last month, this month
 
     const MESS = IDS.mess;
 
     /* ── members ── */
     const people = [
       { id: IDS.manager,    name: "Tanvir Ahmed",   username: "demo_manager", role: "manager",     room: "A-1", rent: 5000, phone: "01711-000001", joined: -420, dn: [1, 1] },
-      { id: IDS.subManager, name: "Rakib Hasan",    username: "demo_rakib",   role: "sub_manager", room: "A-2", rent: 4500, phone: "01711-000002", joined: -380, dn: [1, 1] },
-      { id: IDS.member,     name: "Sabbir Rahman",  username: "demo_member",  role: "member",      room: "B-1", rent: 4500, phone: "01711-000003", joined: -300, dn: [1, 1] },
+      { id: IDS.subManager, name: "Rakib Hasan",    username: "demo_rakib",   role: "sub_manager", room: "A-2", rent: 4500, phone: "01711-000002", joined: -410, dn: [1, 1] },
+      { id: IDS.member,     name: "Sabbir Rahman",  username: "demo_member",  role: "member",      room: "B-1", rent: 4500, phone: "01711-000003", joined: -400, dn: [1, 1] },
       { id: "demo-m-4",     name: "Nayeem Khan",    username: "demo_nayeem",  role: "member",      room: "B-2", rent: 4500, phone: "01711-000004", joined: -260, dn: [1, 1] },
       { id: "demo-m-5",     name: "Imran Hossain",  username: "demo_imran",   role: "member",      room: "C-1", rent: 4000, phone: "01711-000005", joined: -180, dn: [0, 1] },
       { id: "demo-m-6",     name: "Mahfuz Alam",    username: "demo_mahfuz",  role: "member",      room: "C-2", rent: 4000, phone: "01711-000006", joined: -90,  dn: [1, 1] },
@@ -67,19 +70,35 @@
 
     const messes = [{ id: MESS, name: "Mirpur Bachelor Mess", location: "Mirpur-10, Dhaka", created_at: daysAgo(430) }];
 
-    /* ── meals + bazar: first day of two months ago → today ── */
+    const r2 = (n) => Math.round((n || 0) * 100 * (1 + Number.EPSILON)) / 100;   // same rounding as helpers.js
+    const livedIn = (i, key) => members[i].joined <= key + "-31";
+
+    /* Older months: everyone goes home for a while (Eid, exams, a family visit), so the year
+       has real gaps. [month, first day, days away], shifted a little per person. */
+    const TRIPS = [[1, 12, 4], [2, 18, 8], [4, 25, 7], [7, 9, 5]];
+    const away = (i, d) => TRIPS.some(([m, from, len]) => {
+      const t = new Date(d.getFullYear(), m, from + ((i * 2) % 5)), n = Math.round((d - t) / 86400000);
+      return n >= 0 && n < len + (i % 3);
+    });
+
+    /* ── meals + bazar: first day of the first month → today ── */
     const meals = [], bazar = [];
-    const start = new Date(mA.y, mA.m, 1);
-    let dayIdx = 0;
+    const start = new Date(months[0].y, months[0].m, 1);
+    const recent = ymd(new Date(mA.y, mA.m, 1));
+    // day 0 = first day of two months ago, so the buyers' turns don't depend on how far back we go
+    let dayIdx = -Math.round((Date.UTC(mA.y, mA.m, 1) - Date.UTC(start.getFullYear(), start.getMonth(), 1)) / 86400000);
     for (let d = new Date(start); ymd(d) <= todayStr; d.setDate(d.getDate() + 1), dayIdx++) {
       const date = ymd(d);
       const r = rng("meal-" + date);
       const friday = d.getDay() === 5;
       const row = {};
-      people.forEach(p => {
+      // in the older months people appear from the day they joined
+      const here = people.filter((p, i) => date >= recent || members[i].joined <= date);
+      here.forEach(p => {
         const day   = r() < (p.dn[0] ? 0.86 : 0.35) ? 1 : 0;
         const night = r() < 0.93 ? 1 : 0;
         const guest = friday && r() < 0.18 ? 1 : 0;   // occasional guest meal on Friday
+        if (date < recent && away(people.indexOf(p), d)) { row[p.id + "_day"] = row[p.id + "_night"] = row[p.id] = 0; return; }
         // stored by member id, like the live database (js/core/member-keys.js)
         row[p.id + "_day"] = day + guest;
         row[p.id + "_night"] = night;
@@ -89,14 +108,17 @@
 
       if (dayIdx % 2 === 0 || friday) {
         const rb = rng("bazar-" + date);
-        const buyer = people[(dayIdx >> 1) % people.length];
-        const amt = Math.round((friday ? 1500 + rb() * 900 : 650 + rb() * 750) / 10) * 10;
-        const b = {}; people.forEach(p => { b[p.id] = p === buyer ? amt : 0; });
+        const buyer = here[(((dayIdx >> 1) % here.length) + here.length) % here.length];
+        // fewer people to feed (older months), smaller bazar; 1 from two months ago on
+        const eaters = date >= recent ? 1 : here.filter(p => row[p.id] > 0).length / people.length;
+        if (!eaters) continue;
+        const amt = Math.round((friday ? 1500 + rb() * 900 : 650 + rb() * 750) * eaters / 10) * 10;
+        const b = {}; here.forEach(p => { b[p.id] = p === buyer ? amt : 0; });
         bazar.push({ id: "demo-bazar-" + date, mess_id: MESS, date, bazar: b, utility: {}, created_at: new Date(d).toISOString() });
       }
     }
 
-    /* ── rent: 2 months ago all paid · last month 1 partial + 1 unpaid · this month in progress ── */
+    /* ── rent: older months and 2 months ago all paid · last month 1 partial + 1 unpaid · this month in progress ── */
     const rentPlan = {
       [mA.key]: () => ({ paid: 1, status: "paid" }),
       [mB.key]: (p, i) => i === 4 ? { paid: 0, status: "unpaid" } : i === 5 ? { paid: 2000, status: "partial" } : { paid: 1, status: "paid" },
@@ -105,8 +127,8 @@
     const rent = months.map((mo) => ({
       id: "demo-rent-" + mo.key, mess_id: MESS, month_key: mo.key, month: mo.m, year: mo.y, month_name: MONTH_NAMES[mo.m],
       created_at: daysAgo(1),
-      entries: people.map((p, i) => {
-        const plan = rentPlan[mo.key](p, i);
+      entries: people.filter((p, i) => mo.key >= mA.key || livedIn(i, mo.key)).map((p) => {
+        const plan = (rentPlan[mo.key] || rentPlan[mA.key])(p, people.indexOf(p));
         return { member_id: p.id, name: p.name, rent: p.rent, paid: plan.paid === 1 ? p.rent : plan.paid, status: plan.status, notes: plan.status === "partial" ? "Rest by next week" : "" };
       }),
     }));
@@ -115,22 +137,41 @@
     const billsFor = { [mA.key]: { elec: 4600, gas: 1500, wifi: 1200, khala: 3000, other: 450 },
                        [mB.key]: { elec: 5100, gas: 1500, wifi: 1200, khala: 3000, other: 600 },
                        [mC.key]: { elec: 4900, gas: 1500, wifi: 1200, khala: 3000, other: 0 } };
+    /* Older months: electricity follows the heat, the rest is flat. */
+    const olderBills = (mo) => ({ elec: [3100, 3200, 3900, 4700, 5300, 5600, 5500, 5400, 5000, 4500, 3700, 3200][mo.m], gas: 1500, wifi: 1200, khala: 3000, other: [0, 350, 500][mo.m % 3] });
+    const billsOf = (mo) => billsFor[mo.key] || olderBills(mo);
+    const headCount = (key) => people.filter((p, i) => livedIn(i, key)).length || 1;
+    /* Meals + khala/other of the month before, less the member's bazar: what settles in month n. */
+    const mealDue = (n, i) => {
+      const src = months[n - 1], id = people[i].id;
+      if (!src) return 0;
+      const ms = meals.filter(x => x.date.startsWith(src.key)), bs = bazar.filter(x => x.date.startsWith(src.key));
+      const allMeals = ms.reduce((s, x) => s + people.reduce((t, p) => t + (x.meals[p.id] || 0), 0), 0);
+      const allBazar = bs.reduce((s, x) => s + Object.values(x.bazar).reduce((t, v) => t + v, 0), 0);
+      const mine = ms.reduce((s, x) => s + (x.meals[id] || 0), 0), spent = bs.reduce((s, x) => s + (x.bazar[id] || 0), 0);
+      const b = billsOf(src), n2 = headCount(src.key);
+      const post = livedIn(i, src.key) ? r2(r2(b.khala / n2) + r2(b.other / n2)) : 0;
+      return r2(r2(mine * (allMeals ? r2(allBazar / allMeals) : 0)) + post - spent);
+    };
     const utilPaidPlan = {
-      [mA.key]: () => 1,
       [mB.key]: (i) => (i === 4 ? 0 : i === 5 ? 0.5 : 1),
       [mC.key]: (i) => (i <= 1 ? 1 : 0),
     };
+    // closed months are paid in full: whoever owed paid it, whoever was owed got it back in cash
+    const closeMeals = (due) => due > 0 ? { meal_paid: due } : due < 0 ? { credit_paid: r2(-due) } : {};
     const fund = (id, type, amount, date, note) => ({ id, type, amount, date, note, actor: "Tanvir Ahmed", created: new Date(date + "T10:00:00").toISOString() });
-    const utility = months.map((mo) => {
-      const bills = { ...billsFor[mo.key] };
-      const prepaidShare = Math.round((bills.elec + bills.gas + bills.wifi) / people.length * 100) / 100;
+    const utility = months.map((mo, n) => {
+      const bills = { ...billsOf(mo) };
+      const older = mo.key < mA.key, settled = mo.key <= mA.key;
+      const prepaidShare = r2((bills.elec + bills.gas + bills.wifi) / (older ? headCount(mo.key) : people.length));
       const payments = {};
       people.forEach((p, i) => {
-        const f = utilPaidPlan[mo.key](i);
+        if (older && !livedIn(i, mo.key)) return;
+        const f = settled ? 1 : utilPaidPlan[mo.key](i);
         const paid = Math.round(prepaidShare * f * 100) / 100;
-        payments[p.id] = { paid, meal_paid: 0, prev_due_paid: 0, status: paid <= 0 ? "unpaid" : paid >= prepaidShare ? "paid" : "partial", notes: "" };
+        payments[p.id] = { paid, meal_paid: 0, prev_due_paid: 0, ...(settled && n ? closeMeals(mealDue(n, i)) : {}), status: paid <= 0 ? "unpaid" : paid >= prepaidShare ? "paid" : "partial", notes: "" };
       });
-      if (mo.key === mA.key) bills.locked = true; // oldest month is closed
+      if (settled) bills.locked = true; // older months are closed
       if (mo.key === mB.key) {
         bills.fund_entries = [
           fund("f1", "deposit", 6000, `${mB.key}-03`, "Monthly contribution (1,000 each)"),

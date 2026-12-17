@@ -66,6 +66,7 @@
     "toggleMobileMore", "toggleMonthHistory", "toggleMonthLock", "togglePw", "toggleTheme", "updBazarSum",
     "updMealSum", "updRentAutoStatus", "updRentDue", "updUtilityPreview", "updateMember",
     "updateRulesPreview", "utStatusChanged", "viewAsMember", "viewFormerHistory",
+    "openYearRecap", "closeYearRecap", "recapStep", "recapGo", "shareYearRecap", "saveYearRecap", "toggleRecapSound",
   ]);
 
   /* Split on a separator, ignoring separators inside quotes or (), [] */

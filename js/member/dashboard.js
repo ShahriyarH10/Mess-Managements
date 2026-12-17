@@ -334,6 +334,8 @@ async function renderMyDashboard(el) {
   // Store calc in window for breakdown modal
   window._myDashCalc = calc;
   window._myDashPrevInfo = prevInfo;
+
+  mountYearRecap(el, { member, allMeals, allBazar, allRent, allUtil, net: calc.netWithPrevDue });
 }
 
 async function showMessInfoModal() {

@@ -13,15 +13,19 @@ const inert = new Proxy(function () {}, {
   apply: () => inert, construct: () => inert,
 });
 
-export function loadHelpers() {
+// extra: more scripts to load after the helpers · at: freeze "now" (ISO string)
+export function loadHelpers(extra = [], at = null) {
+  const win = {};
   const ctx = vm.createContext({
-    console, document: inert, window: inert, localStorage: inert, sessionStorage: inert,
+    console, document: inert, window: extra.length ? win : inert, localStorage: inert, sessionStorage: inert,
     navigator: inert, location: inert, matchMedia: () => ({ matches: false, addEventListener() {} }),
     setTimeout, clearTimeout, URL, crypto: globalThis.crypto, TextEncoder, TextDecoder,
   });
   // `members` is declared by config.js; `formerMembers` lives in a page script not loaded here.
   vm.runInContext("var formerMembers = [];", ctx);
-  for (const f of FILES) vm.runInContext(readFileSync(root + f, "utf8"), ctx, { filename: f });
+  if (at) vm.runInContext(`{ const D = Date, T = new D(${JSON.stringify(at)}).getTime();
+    Date = class extends D { constructor(...a) { a.length ? super(...a) : super(T); } static now() { return T; } }; }`, ctx);
+  for (const f of [...FILES, ...extra]) vm.runInContext(readFileSync(root + f, "utf8"), ctx, { filename: f });
   const get = (expr) => vm.runInContext(expr, ctx);
   return {
     get,

@@ -290,4 +290,6 @@ async function renderDashboard(el) {
       </div>
     </div>` : ""}
   </div>`;
+
+  mountMessRecap(el, { allMeals, allBazar });   // in the background: never holds up the dashboard
 }

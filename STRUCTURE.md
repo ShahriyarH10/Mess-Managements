@@ -20,6 +20,7 @@ mess-manager/
 │   ├── 05-components.css         ← Cards, buttons, inputs, tables, badges, modals, toast
 │   ├── 06-animations-responsive.css  ← Keyframes + all @media breakpoints
 │   ├── 08-motion.css         ← Spinner, skeletons, splash, progress bar, entrance choreography
+│   ├── 10-recap.css          ← Year recap card + full-screen story
 │   └── 09-fx.css             ← Expressive layer: aurora, 3D tilt, ripples, cascades, modal/toast physics, landing parallax
 │
 └── js/
@@ -46,6 +47,7 @@ mess-manager/
     │   └── seed.js
     │
     ├── manager/                  ← Only loaded/used when role === "manager"
+    │   ├── mess-recap.js         ← Year recap of the whole mess (figures + slides; plays in member/recap.js)
     │   ├── dashboard.js          ← Dashboard: stats, today's meals, bazar leaders, rent status
     │   ├── profiles.js           ← Member profiles: cards, detail modal, stats helpers,
     │   │                            getMemberStats, getPrevMonthMealBalance, getUtilityBalance,
@@ -67,6 +69,9 @@ mess-manager/
     └── member/                   ← Only loaded/used when role === "member"
         ├── dashboard.js          ← My Dashboard: settlement stats, today's meals, What I Owe
         │                            My Profile: stats, history, mess share, recent months
+        ├── recap-data.js         ← Year recap figures (pure, unit-tested): recapYearFor, buildYearRecap
+        ├── recap-sound.js        ← Year recap music, generated with Web Audio (no audio files)
+        ├── recap.js              ← Year recap story: dashboard card, full-screen slides, share image
         ├── pages.js              ← My Meals (request), My Bazar (request), My Payments,
         │                            Mess Overview, submit helpers (submitMealRequest etc.)
         ├── give-payment.js       ← Give Payment page + receipt builders/modal (also used by the manager)

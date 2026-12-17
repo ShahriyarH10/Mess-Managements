@@ -42,7 +42,7 @@ A production-ready mess management web app for shared housing (mess/hostel) in B
 
 The two worlds share the page code but nothing else: separate URL namespaces, separate sessions, separate backend clients. A sandbox session can't open `#/app/…`, a real session can't open `#/demo/app/…`, and signing out of one leaves the other untouched.
 
-The sandbox is an in-memory, PostgREST-style client (`js/demo/`) seeded with a fictional Dhaka mess (three months of meals, bazar, rent, bills, announcements, requests, audit log). It behaves like the real app end to end: create a sandbox mess → you're its manager → add members (PBKDF2-hashed passwords) → **Switch to Member view** (or sign out and sign in as them at `#/demo/login`; the sample accounts are `demo_manager` / `demo_member`, password `Demo@1234`). A refresh keeps the sandbox data, closing the tab discards it, and **Reset demo data** returns to the sample mess.
+The sandbox is an in-memory, PostgREST-style client (`js/demo/`) seeded with a fictional Dhaka mess (a full year of meals, bazar, rent and bills, plus announcements, requests, audit log). It behaves like the real app end to end: create a sandbox mess → you're its manager → add members (PBKDF2-hashed passwords) → **Switch to Member view** (or sign out and sign in as them at `#/demo/login`; the sample accounts are `demo_manager` / `demo_member`, password `Demo@1234`). A refresh keeps the sandbox data, closing the tab discards it, and **Reset demo data** returns to the sample mess.
 
 Feature flags live in `js/core/env.js`:
 

@@ -29,11 +29,11 @@ const SCRIPT_GROUPS = {
   live: ["vendor/supabase.min.js"],
   shared: [
     "js/manager/profiles.js", "js/manager/announcements.js", "js/manager/features.js",
-    "js/manager/log.js", "js/member/dashboard.js", "js/member/pages.js", "js/member/give-payment.js", "js/member/collect-receipt.js", "js/member/receipts.js",
+    "js/manager/log.js", "js/member/recap-data.js", "js/member/recap-sound.js", "js/member/recap.js", "js/member/dashboard.js", "js/member/pages.js", "js/member/give-payment.js", "js/member/collect-receipt.js", "js/member/receipts.js",
     "js/core/bazar-scan.js",
   ],
   manager: [
-    "js/manager/dashboard.js", "js/manager/meals.js", "js/manager/bazar.js",
+    "js/manager/mess-recap.js", "js/manager/dashboard.js", "js/manager/meals.js", "js/manager/bazar.js",
     "js/manager/utility.js", "js/manager/collect.js", "js/manager/collect-reverse.js", "js/manager/collect-returns.js", "js/manager/collect-credit.js",
     "js/manager/notifications.js",
     "js/manager/members.js", "js/manager/fund.js", "js/manager/audit.js",

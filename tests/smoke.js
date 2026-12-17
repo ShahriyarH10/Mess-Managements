@@ -74,6 +74,15 @@
     log(ext.length === 0, "no third-party requests (" + ext.length + ")");
     log(W().document.body.classList.contains("is-demo"), "demo chrome enabled");
 
+    if ([11, 0].includes(new Date().getMonth())) {
+      errors.length = 0;
+      log(await until(() => D().getElementById("recap"), 8000), "mess recap opens for a manager after sign-in");
+      const n = D().querySelectorAll("#recap .rc-progress i").length, shown = [];
+      for (let i = 0; i < n; i++) { shown.push(D().getElementById("recap").dataset.slide); if (i < n - 1) W().recapStep(1); }
+      log(shown.join() === "intro,meals,rhythm,bazar,money,ahead,title,steps,finale" && errors.length === 0, "mess recap shows every slide: " + shown.join(" ") + " " + errors.join(" | "));
+      W().closeYearRecap(); await sleep(400);
+    }
+
     const mgrPages = P().managerNav().filter(i => i.page).map(i => i.page).concat(["transfer"]);
     for (const p of mgrPages) {
       errors.length = 0;
@@ -174,6 +183,22 @@
     await openHash("#/demo/member");
     await until(() => W().location.hash === "#/demo/app/my-dashboard" && D().querySelector("#main-content .stat-card, #main-content .card"), 10000);
     log(W().location.hash === "#/demo/app/my-dashboard", "demo member lands on #/demo/app/my-dashboard");
+
+    /* 5a. year recap: opens once after sign-in (December and January only), every slide renders */
+    if ([11, 0].includes(new Date().getMonth())) {
+      errors.length = 0;
+      log(await until(() => D().getElementById("recap"), 8000), "year recap opens for a member after sign-in");
+      const n = D().querySelectorAll("#recap .rc-progress i").length, shown = [];
+      for (let i = 0; i < n; i++) { shown.push(D().getElementById("recap").dataset.slide); if (i < n - 1) W().recapStep(1); }
+      log(shown.join() === "intro,meals,rhythm,bazar,money,ahead,title,steps,finale" && errors.length === 0, "recap shows every slide: " + shown.join(" ") + " " + errors.join(" | "));
+      W().closeYearRecap(); await sleep(400);
+      await openHash("#/demo/app/my-meals"); await settle(); await openHash("#/demo/app/my-dashboard"); await settle(); await sleep(400);
+      log(!D().getElementById("recap") && !!D().querySelector(".rc-card"), "recap does not reopen by itself; the dashboard card stays");
+      W().openYearRecap(); W().recapGo("give-payment");
+      log(await until(() => W().location.hash === "#/demo/app/give-payment" && !D().getElementById("recap")), "a recap step closes it and opens its page");
+      await settle();
+    }
+
     await openHash("#/demo/app/members"); await until(() => W().location.hash === "#/demo/app/my-dashboard");
     log(W().location.hash === "#/demo/app/my-dashboard", "member opening manager-only route is redirected");
     await openHash("#/demo/app/dashboard"); await until(() => W().location.hash === "#/demo/app/my-dashboard");
