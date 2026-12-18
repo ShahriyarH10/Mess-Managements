@@ -1,0 +1,53 @@
+// House advance: the advance a member paid covers their rent for their last month.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadHelpers } from "./load-helpers.mjs";
+
+const h = loadHelpers();
+const run = (e, a) => h.get("applyAdvance")(e, a);
+const due = (e) => h.get("rentDueOf")(e);
+const pick = (r) => [r.used, r.left, r.entry.status];
+
+test("advance equal to rent covers the whole month", () => {
+  const r = run({ rent: 4000, paid: 0 }, 4000);
+  assert.deepEqual(Array.from(pick(r)), [4000, 0, "paid"]);
+  assert.equal(due(r.entry), 0);
+});
+
+test("smaller advance leaves the difference to pay", () => {
+  assert.equal(due(run({ rent: 4000, paid: 0 }, 3000).entry), 1000);
+});
+
+test("larger advance keeps the remainder", () => {
+  const r = run({ rent: 4000, paid: 0 }, 5000);
+  assert.deepEqual([r.used, r.left], [4000, 1000]);
+});
+
+test("part-paid rent: advance covers only what is unpaid", () => {
+  const r = run({ rent: 4000, paid: 1500 }, 4000);
+  assert.deepEqual([r.used, r.left], [2500, 1500]);
+});
+
+test("applying twice uses the advance once, and the input is not changed", () => {
+  const e = { rent: 4000, paid: 0 };
+  const once = run(e, 4000);
+  const twice = run(once.entry, 4000);
+  assert.deepEqual([twice.used, twice.left], [0, 4000]);
+  assert.equal(e.advance_used, undefined);
+});
+
+test("undo gives the advance back and reopens the rent", () => {
+  const u = h.get("undoAdvance")(run({ rent: 4000, paid: 0 }, 4000).entry);
+  assert.equal(u.restored, 4000);
+  assert.equal(u.entry.status, "unpaid");
+  assert.equal(due(u.entry), 4000);
+});
+
+test("settlement charges rent net of the advance, and carries none forward", () => {
+  const m = { id: "a", name: "A", joined: "2026-01-01" };
+  h.setMembers([m]);
+  const rec = { month_key: "2026-12", entries: [{ member_id: "a", name: "A", rent: 4000, paid: 0, advance_used: 4000 }] };
+  const p = h.get("calcMemberSettlement")(m, [], [], rec, null, null, "2026-12");
+  assert.deepEqual([p.roomRent, p.advanceUsed, p.netPayable], [0, 4000, 0]);
+  assert.equal(h.get("calcPrevDueForMember")(m, [], [], [rec], [], "2027-01"), 0);
+});

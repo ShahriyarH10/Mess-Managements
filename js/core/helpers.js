@@ -595,6 +595,36 @@ function withRentEntries(existing, memberList) {
   return entries;
 }
 
+/* House advance: money a member paid when they started, used as their rent for
+   their last month. The part used on a month is kept on that rent entry. */
+function rentDueOf(entry) {
+  return round2(Math.max(0, Number(entry?.rent || 0) - Number(entry?.advance_used || 0)));
+}
+
+function _rentStatusOf(entry) {
+  const paid = Number(entry.paid || 0), due = rentDueOf(entry);
+  return paid >= due && Number(entry.rent || 0) > 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
+}
+
+/* Returns a new entry; `used` came out of the advance, `left` stays with the landlord.
+   An entry that already used an advance is left alone, so a retry is harmless. */
+function applyAdvance(entry, advance) {
+  const have = round2(Math.max(0, Number(advance || 0)));
+  const used = Number(entry?.advance_used || 0) > 0 ? 0
+    : round2(Math.min(have, Math.max(0, rentDueOf(entry) - Number(entry?.paid || 0))));
+  const next = { ...entry };
+  if (used > 0) { next.advance_used = used; next.status = _rentStatusOf(next); }
+  return { entry: next, used, left: round2(have - used) };
+}
+
+function undoAdvance(entry) {
+  const restored = round2(Number(entry?.advance_used || 0));
+  const next = { ...entry };
+  delete next.advance_used; delete next.replaced_by; delete next.replacement_advance;
+  next.status = _rentStatusOf(next);
+  return { entry: next, restored };
+}
+
 function calcMemberSettlement(member, allMeals, allBazar, currentRentRec, currentUtilRec, previousUtilRec, settlementKey) {
   const settlementMonth = monthIndexFromKey(settlementKey);
   const settlementYear  = yearFromKey(settlementKey);
@@ -605,7 +635,8 @@ function calcMemberSettlement(member, allMeals, allBazar, currentRentRec, curren
   const memberBazar = round2(totals.memberBazar[member.name] || 0);
   const mealCost    = round2(memberMeals * totals.mealRate);
   const rentEntry   = rentEntryFor(currentRentRec?.entries, member) || {};
-  const roomRent    = Number(rentEntry.rent || 0);
+  const roomRent    = rentDueOf(rentEntry);
+  const advanceUsed = Number(rentEntry.advance_used || 0);
   const roomRentPaid= Number(rentEntry.paid || 0);
   // Each half of the utility bill is split among who lived here THAT month
   const prepaidCount  = shareCount(settlementKey);
@@ -638,7 +669,7 @@ function calcMemberSettlement(member, allMeals, allBazar, currentRentRec, curren
   return {
     memberName: member.name, settlementKey, sourceKey, prevMonthInfo,
     totalMeals: totals.totalMeals, totalBazar: totals.totalBazar, mealRate: totals.mealRate,
-    memberMeals, memberBazar, mealCost, roomRent, roomRentPaid,
+    memberMeals, memberBazar, mealCost, roomRent, roomRentPaid, advanceUsed,
     prepaidTotal, prepaidUtility, khalaTotal, otherTotal, khalaShare, otherShare, postpaidUtility,
     prepaidCount, postpaidCount, isFormer: !!member.left_at,
     utilityPaid, utilityStatus: utilPayment.status || "unpaid", rentStatus: rentEntry.status || "unpaid",
