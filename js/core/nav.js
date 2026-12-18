@@ -50,7 +50,7 @@ const MANAGER_NAV = [
 
   { section:"Mess" },
   { page:"messages",      label:"Messages",        icon:IC.broadcast },
-  { page:"notifications", label:"Member Updates",  icon:IC.bell },
+  { page:"notifications", label:"Member Updates",  short:"Updates", icon:IC.bell },
   { page:"members",       label:"Members",         icon:IC.members },
 
   { section:"Account" },
@@ -197,7 +197,7 @@ function buildNav() {
     mobileNavHTML +=
       '<button class="mob-nav-btn" data-on-click="navigate(\'' + i.page + '\')" data-page="' + i.page + '">' +
         i.icon +
-        '<span>' + i.label + '</span>' +
+        '<span>' + (i.short || i.label) + '</span>' +
         badge +
       '</button>';
   }

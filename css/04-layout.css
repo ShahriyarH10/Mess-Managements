@@ -234,7 +234,7 @@
 
 .mob-drawer-grid{
   display:grid;
-  grid-template-columns:1fr 1fr 1fr;
+  grid-template-columns:repeat(3,minmax(0,1fr));
   gap:6px;
   padding:12px;
 }
@@ -267,9 +267,7 @@
 
 .mob-drawer-item span{
   max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+  overflow-wrap:break-word;
 }
 
 .mob-drawer-item:hover,

@@ -121,7 +121,7 @@ async function renderCollect(el) {
     .cp-pill-body{font-size:11px;color:var(--text2);margin-top:2px;line-height:1.4;}
 
     /* ── Member payment cards grid ── */
-    .cp-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;}
+    .cp-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px;}
 
     /* ── Individual member card ── */
     .cp-mcard{background:var(--bg2);border:1.5px solid var(--border);border-radius:var(--radius);padding:16px;transition:border-color .2s,box-shadow .2s;}

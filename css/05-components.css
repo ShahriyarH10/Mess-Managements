@@ -636,6 +636,7 @@ tfoot td{background:var(--bg3);color:var(--text);font-weight:500;border-top:1px 
   .ent-tools{padding-left:12px;padding-right:12px;}
   .ent-date .input{flex:1;width:auto;min-width:0;}
   .ent-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;}
+  .ent-grid:not(.ent-grid-bz){grid-template-columns:repeat(auto-fill,minmax(205px,1fr));} /* meal steppers need the width */
   .ent-lbl{width:auto;min-width:40px;font-size:10px;}
   .ent-foot .btn-primary{flex:1;}
   .ent-bz-row{grid-template-columns:1fr auto auto;}

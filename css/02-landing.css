@@ -1,7 +1,7 @@
 /* ══════════════════════════════════════════════
    LANDING PAGE
 ══════════════════════════════════════════════ */
-#landing-page{background:var(--land-bg);}
+#landing-page{background:var(--land-bg);overflow-x:clip;} /* hero blobs must not widen the page on phones */
 
 .land-nav{display:flex;align-items:center;gap:20px;padding:16px 48px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--land-bg);z-index:50;backdrop-filter:blur(12px);}
 .land-logo{display:flex;align-items:center;gap:10px;font-family:var(--font-serif);font-size:20px;color:var(--accent);margin-right:auto;cursor:pointer;}
