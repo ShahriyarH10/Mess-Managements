@@ -74,6 +74,12 @@ async function dbUpsertUtility(month, year, key, bills, payments) {
   if (error) throw error;
 }
 
+/* Rent records before a month, newest first. */
+async function dbRentBefore(key) {
+  return await mustRead(getClient().from("rent").select("entries")
+    .eq("mess_id", messId()).lt("month_key", key).order("month_key", { ascending: false }).limit(12)) || [];
+}
+
 /* ── Month Lock ── */
 async function isMonthLocked(key) {
   try {

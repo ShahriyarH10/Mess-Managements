@@ -104,8 +104,10 @@ async function openReplaceFlow(id) {
 
 async function loadReplaceRent(id) {
   const m = members.find(x => x.id === id); if (!m) return;
-  const entry = rentEntryFor(await _rentEntries(_pickedMonth("rx")), m);
-  document.getElementById("rx-rent").value = entry?.rent || m.rent || "";
+  const key = _pickedMonth("rx");
+  const entry = rentEntryFor(await _rentEntries(key), m);
+  const earlier = await dbRentBefore(key);
+  document.getElementById("rx-rent").value = rentShown(entry, m, earlier) || "";
   document.getElementById("rx-advance").value = coverRow(m, entry || {}).before;
 }
 

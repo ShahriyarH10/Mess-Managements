@@ -40,11 +40,12 @@ async function loadRentMonth() {
   const year=parseInt(document.getElementById("rent-year")?.value||new Date().getFullYear());
   const key=monthKey(year,month);
   const {data:rec}=await getClient().from("rent").select("*").eq("mess_id",messId()).eq("month_key",key).maybeSingle();
+  const earlier=await dbRentBefore(key);
   const wrap=document.getElementById("rent-rows"); if(!wrap) return;
   _rentReplacement=round2((rec?.entries||[]).reduce((s,e)=>s+Number(e.replacement_advance||0),0));
   wrap.innerHTML=`<div class="ut-row rent-row ut-row-head"><span>Member</span><span>Rent</span><span>Paid</span><span>Status</span><span>Note</span></div>`+members.filter(m=>memberActiveInMonth(m,key)).map((m,i)=>{
     const e=rentEntryFor(rec?.entries, m)||{};
-    const due=Number(e.rent||m.rent||0);
+    const due=rentShown(e, m, earlier);
     const used=Number(e.advance_used||0), net=rentDueOf({ rent: due, advance_used: used });
     const paid=Number(e.paid||0);
     const status=e.status||"unpaid";

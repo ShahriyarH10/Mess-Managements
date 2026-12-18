@@ -595,7 +595,7 @@ function otherMembersEntries(stored, memberList) {
 function withRentEntries(existing, memberList) {
   const entries = (existing || []).map(e => ({ ...e }));
   (memberList || []).forEach(m => {
-    if (!rentEntryFor(entries, m)) entries.push({ member_id: m.id, name: m.name, rent: 0, paid: 0, status: "unpaid", notes: "" });
+    if (!rentEntryFor(entries, m)) entries.push({ member_id: m.id, name: m.name, paid: 0, status: "unpaid", notes: "" });
   });
   return entries;
 }
@@ -609,6 +609,14 @@ function rentDueOf(entry) {
 function _rentStatusOf(entry) {
   const paid = Number(entry.paid || 0), due = rentDueOf(entry);
   return paid >= due && Number(entry.rent || 0) > 0 ? "paid" : paid > 0 ? "partial" : "unpaid";
+}
+
+/* The Rent box on Room Rent. A saved 0 is a real value. With nothing saved for
+   the month it carries on from the latest earlier month (`earlier` is newest
+   first), then the member's default. */
+function rentShown(entry, member, earlier) {
+  const saved = entry?.rent ?? (earlier || []).map(r => rentEntryFor(r.entries, member)?.rent).find(v => v != null);
+  return Number(saved ?? member?.rent ?? 0);
 }
 
 /* Returns a new entry; `used` came out of the advance, `left` stays with the landlord.

@@ -121,3 +121,26 @@ test("the migration carries the planned-last-day sign-in rules", () => {
   const sql = readFileSync(new URL("../../supabase/member-advance.sql", import.meta.url), "utf8");
   for (const part of ["function mm_bump_session", "function mm_session_ok", "Asia/Dhaka", "revoked_sessions"]) assert.ok(sql.includes(part), part);
 });
+
+test("Room Rent shows a saved 0, not the member's old default rent", () => {
+  const shown = h.get("rentShown");
+  assert.equal(shown({ rent: 0 }, { rent: 4500 }), 0);
+  assert.equal(shown({ rent: 3000 }, { rent: 4500 }), 3000);
+  assert.equal(shown(undefined, { rent: 4500 }), 4500);   // nothing saved for the month yet
+  assert.equal(shown(undefined, {}), 0);
+});
+
+test("a month with nothing saved starts from the last saved rent", () => {
+  const shown = h.get("rentShown"), m = { id: "a", name: "A", rent: 4500 };
+  const month = (rent) => ({ entries: [{ member_id: "a", ...(rent === undefined ? {} : { rent }) }] });
+  assert.equal(shown(undefined, m, [month(3000), month(2000)]), 3000);   // newest first
+  assert.equal(shown(undefined, m, [month(0), month(2000)]), 0);         // a saved 0 carries too
+  assert.equal(shown(undefined, m, [month(undefined), month(2000)]), 2000);
+  assert.equal(shown({ paid: 500 }, m, [month(3000)]), 3000);            // payment before rent was saved
+  assert.equal(shown({ rent: 0 }, m, [month(3000)]), 0);
+});
+
+test("placeholder rent entries do not count as a saved rent", () => {
+  const [e] = h.get("withRentEntries")([], [{ id: "a", name: "A" }]);
+  assert.equal("rent" in e, false);
+});
