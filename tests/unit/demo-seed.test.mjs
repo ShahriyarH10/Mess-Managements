@@ -31,3 +31,8 @@ for (const iso of ["2026-12-17T12:00:00", "2027-01-10T12:00:00", "2026-06-05T12:
     }
   });
 }
+
+test("demo members have a house advance equal to their rent", () => {
+  const { db } = seedAt("2026-12-17T12:00:00");
+  for (const m of db.members) assert.equal(m.advance, m.rent, m.name);
+});

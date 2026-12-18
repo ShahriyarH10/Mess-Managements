@@ -33,7 +33,7 @@
 
   // Column defaults from database.sql
   const DEFAULTS = {
-    members:       () => ({ role: "member", room: "", rent: 0, phone: "" }),
+    members:       () => ({ role: "member", room: "", rent: 0, advance: 0, phone: "" }),
     announcements: () => ({ pinned: false }),
     chores:        () => ({ assignee: "", frequency: "daily", status: "pending" }),
     notifications: () => ({ status: "pending", note: "" }),

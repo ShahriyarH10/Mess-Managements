@@ -62,7 +62,7 @@
     ];
     const members = people.map((p, i) => ({
       id: p.id, mess_id: MESS, name: p.name, username: p.username, password: DEMO_PASSWORD_HASH,
-      role: p.role, room: p.room, rent: p.rent, phone: p.phone,
+      role: p.role, room: p.room, rent: p.rent, advance: p.rent, phone: p.phone,
       joined: ymd(new Date(now.getTime() + p.joined * 86400000)),
       created_at: daysAgo(-p.joined + i),
       meal_default_day: p.dn[0], meal_default_night: p.dn[1],

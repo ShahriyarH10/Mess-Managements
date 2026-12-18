@@ -34,6 +34,7 @@ create table if not exists members (
   meal_default_day float  default 1,
   meal_default_night float default 1,
   photo      text,                       -- 160×160 JPEG data: URL (see supabase/member-photos.sql)
+  advance    numeric not null default 0 check (advance >= 0), -- house advance (supabase/member-advance.sql)
   left_at    date,                       -- set when removed: archived, never deleted (supabase/member-id-keys.sql)
   unique(mess_id, username)          -- plus case-insensitive name/username indexes: supabase/member-unique-names.sql
 );

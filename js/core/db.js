@@ -111,7 +111,7 @@ async function dbDelete(table, id) {
    (and is refused once supabase/security-lockdown.sql hides the column).
    Optional columns are dropped if this database hasn't been migrated for them yet. */
 const MEMBER_COLS = ["id", "mess_id", "name", "username", "role", "room", "rent", "phone", "joined", "created_at"];
-let _memberOptCols = ["photo", "meal_default_day", "meal_default_night", "left_at"];
+let _memberOptCols = ["photo", "meal_default_day", "meal_default_night", "left_at", "advance"];
 
 /* Former members: archived (left_at set) instead of deleted, so their records keep
    a name and their receipts survive. Filled by dbGetMembers. */
@@ -138,7 +138,7 @@ async function dbGetMembers() {
 /* Columns that older databases may not have yet (added by later migrations).
    If the server says one is missing, the save is retried without it, so editing
    members never breaks on a database that hasn't been migrated. */
-const OPTIONAL_MEMBER_COLS = { meal_default_day: "member-meal-defaults.sql", meal_default_night: "member-meal-defaults.sql", photo: "member-photos.sql" };
+const OPTIONAL_MEMBER_COLS = { meal_default_day: "member-meal-defaults.sql", meal_default_night: "member-meal-defaults.sql", photo: "member-photos.sql", advance: "member-advance.sql" };
 
 async function dbSaveMember(row) {
   const payload = {
@@ -149,6 +149,7 @@ async function dbSaveMember(row) {
   // Only send what the form actually set — never reset an untouched value to a default
   if (row.meal_default_day   != null && !isNaN(row.meal_default_day))   payload.meal_default_day   = row.meal_default_day;
   if (row.meal_default_night != null && !isNaN(row.meal_default_night)) payload.meal_default_night = row.meal_default_night;
+  if (row.advance != null && !isNaN(row.advance)) payload.advance = row.advance;
   // Only include password in payload if explicitly provided (avoids overwriting with undefined)
   if (row.password) payload.password = row.password;
   // Photo only when it changed (undefined = keep); null removes it
@@ -172,6 +173,7 @@ async function dbSaveMember(row) {
     const col = Object.keys(OPTIONAL_MEMBER_COLS).find(c => c in payload && (error.message || "").includes(c));
     if (!col) throw error;
     if (col === "photo") throw new Error("Profile photos need a database update — run supabase/member-photos.sql");
+    if (col === "advance") throw new Error("House advance needs a database update — run supabase/member-advance.sql");
     console.warn(`[members] "${col}" column missing — run supabase/${OPTIONAL_MEMBER_COLS[col]}; saved without it`);
     delete payload[col];
   }
@@ -234,6 +236,14 @@ async function _setMemberLeft(id, leftAt) {
 }
 const dbArchiveMember = (id, leftAt) => _setMemberLeft(id, leftAt || today());
 const dbRestoreMember = (id) => _setMemberLeft(id, null);
+
+async function dbSetAdvance(id, amount) {
+  const { error } = await getClient().from("members").update({ advance: round2(amount) }).eq("id", id).eq("mess_id", messId());
+  if (error) {
+    if ((error.message || "").includes("advance")) throw new Error("House advance needs a database update — run supabase/member-advance.sql");
+    throw error;
+  }
+}
 
 /* ── Announcements ── */
 async function dbSaveAnnouncement(row) {
