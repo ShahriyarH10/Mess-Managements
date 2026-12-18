@@ -121,7 +121,7 @@ function renderMembersTable() {
   renderFormerMembers();
   const wrap = document.getElementById("mem-table"); if (!wrap) return;
   if (!members.length) { wrap.innerHTML = '<div class="empty">No members yet. Click + Add member.</div>'; return; }
-  wrap.innerHTML = `<table><thead><tr><th>#</th><th>Name</th><th>Username</th><th>Role</th><th>Room</th><th>Phone</th><th></th></tr></thead>
+  wrap.innerHTML = `<table><thead><tr><th>#</th><th>Name</th><th>Username</th><th>Role</th><th>Room</th><th>Phone</th><th>Advance</th><th></th></tr></thead>
   <tbody>${members.map((m, i) => {
     const col = avatarCol(i); const isMgr = m.role === "manager";
     return `<tr>
@@ -131,6 +131,7 @@ function renderMembersTable() {
       <td>${isMgr ? `<span class="badge badge-gold">${ic("crown")} Manager</span>` : m.role === 'sub_manager' ? `<span class="badge badge-blue">${ic("zap")} Sub</span>` : `<span class="badge">Member</span>`}</td>
       <td>${m.room || "—"}</td>
       <td style="color:var(--text2)">${m.phone || "—"}</td>
+      <td>${Number(m.advance) ? fmtTk(Number(m.advance)) : "—"}</td>
       <td><div style="display:flex;gap:4px">
         <button class="btn btn-ghost btn-sm" data-on-click="openEditMemberModal('${m.id}')">Edit</button>
         <button class="btn btn-ghost btn-sm" data-mid="${m.id}" data-on-click="openManagerResetPasswordModal(this.dataset.mid)" title="Reset password">${ic("key")}</button>
@@ -265,6 +266,7 @@ function memberModalHTML(m) {
     <div class="field"><label>Joined date</label><input type="date" class="input" id="mm-joined" value="${m ? (m.joined||"") : today()}"/></div>
   </div>
   <div style="font-size:11px;color:var(--text3);margin:-6px 0 10px">Joined date = first day they live here. They share bills (khala, other, utilities) only from that month on — e.g. set 1 Jan for someone moving in for January.</div>
+  <div class="field"><label>Advance paid to landlord</label><input type="number" class="input" id="mm-advance" min="0" value="${m ? Number(m.advance || 0) : ""}" placeholder="0"/></div>
   <div class="field"><label>Meal default — Day</label><input type="number" class="input" id="mm-meal-day" min="0" max="4" step="0.5" value="${m?.meal_default_day ?? 1}" placeholder="1"/></div>`;
 }
 
@@ -287,6 +289,7 @@ function getMemberFormData(existingRole) {
     phone:    cleanText(document.getElementById("mm-phone")?.value),
     joined:   document.getElementById("mm-joined")?.value || null,
     meal_default_day: parseFloat(document.getElementById("mm-meal-day")?.value ?? 1),
+    advance:  round2(Math.max(0, parseFloat(document.getElementById("mm-advance")?.value) || 0)),
     // undefined = unchanged (not sent); null = removed
     photo:    window._mmPhoto?.changed ? window._mmPhoto.value : undefined,
   };
@@ -310,6 +313,7 @@ async function addMember() {
   const former = formerMembers.find(m => _sameName(_decodeName(m.name), d.name) || _sameName(_decodeName(m.username), d.username));
   if (former) { toast(`"${_decodeName(former.name)}" (@${_decodeName(former.username)}) is a former member — restore them under Former members, or use a different name and username`, "error"); return; }
   try {
+    if (!d.advance) delete d.advance;
     d.password = await hashPassword(d.password);
     await dbSaveMember(d); await logAudit("create", "member", d.name, `Member "${d.name}" added`);
     members = await dbGetMembers(); buildInitialsMap(members); closeModal(); toast(d.name + " added", "success"); renderMembersTable(); renderRolesList();
@@ -328,13 +332,16 @@ async function updateMember(id) {
   if (formerMembers.find(m => _sameName(_decodeName(m.username), d.username))) { toast("Username belongs to a former member", "error"); return; }
   if (d.password && d.password.length < 8) { toast("Password must be at least 8 characters", "error"); return; }
   const renamed = oldName !== d.name;
+  const oldAdvance = Number(existing.advance || 0);
+  const advanceNote = d.advance !== oldAdvance ? ` — advance ${auditTk(oldAdvance)} → ${auditTk(d.advance)}` : "";
+  if (!advanceNote) delete d.advance;
   try {
     if (d.password) { d.password = await hashPassword(d.password); } else { delete d.password; }
     // Move the member's history to the new name first; undo if saving the member fails
     if (renamed) await dbRenameMemberData(oldName, d.name);
     try { await dbSaveMember(d); }
     catch (e) { if (renamed) await dbRenameMemberData(d.name, oldName).catch(() => {}); throw e; }
-    await logAudit("update", "member", d.name, renamed ? `Member "${oldName}" renamed to "${d.name}"` : `Member "${d.name}" updated`);
+    await logAudit("update", "member", d.name, renamed ? `Member "${oldName}" renamed to "${d.name}"` : `Member "${d.name}" updated${advanceNote}`);
     if (renamed && id === currentUser.memberId) { currentUser.name = d.name; saveSession(currentUser, currentMess, _getSessionToken()); }
     members = await dbGetMembers(); buildInitialsMap(members); closeModal();
     toast(renamed ? `Renamed — ${d.name}'s history moved with them` : "Updated", "success");
