@@ -52,7 +52,7 @@ A member's advance (Members → Edit) is used as their rent for their last month
 - **Move house** (Room Rent): every member's advance covers that month, then you enter the new rents and advances.
 - **Undo** is on the Room Rent page while the month is unlocked.
 
-Database: run `supabase/member-advance.sql`.
+Deploy: run `supabase/member-advance.sql` (after `security-hardening.sql` and `session-revocation.sql`), re-run `supabase/privilege-cleanup.sql`, and redeploy the `mm-auth` and `scan-receipt` functions.
 
 Feature flags live in `js/core/env.js`:
 

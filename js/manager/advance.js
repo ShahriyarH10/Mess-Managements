@@ -34,6 +34,13 @@ function planReplacement({ leaver, lastMonth, rent, paid, advance, entry }) {
   };
 }
 
+/* Undo puts advance_before back, so the member's advance must still be what the
+   cover left (not a newer one). The flag marks an undo that stopped half way. */
+function canUndoCover(member, entry) {
+  return !!entry?.advance_restoring
+    || round2(Number(member.advance || 0)) === round2(Number(entry?.advance_before || 0) - Number(entry?.advance_used || 0));
+}
+
 function planMove(list, entries) {
   return list.map(m => coverRow(m, rentEntryFor(entries, m)));
 }
@@ -190,6 +197,11 @@ async function undoAdvanceCover(memberId) {
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   const m = memberById(memberId); if (!m) return;
   const entry = rentEntryFor(await _rentEntries(key), m); if (!entry) return;
+  await _reloadMembers();
+  if (!canUndoCover(memberById(memberId), entry)) {
+    toast(`${_decodeName(m.name)}'s advance was changed after this — set it back to ${fmtTk(round2(Number(entry.advance_before || 0) - Number(entry.advance_used || 0)))} under Edit, then Undo`, "error");
+    return;
+  }
   const name = _decodeName(m.name), before = round2(Number(entry.advance_before || 0));
   showConfirm({
     title: `Undo advance for ${name}?`,
@@ -201,6 +213,9 @@ async function undoAdvanceCover(memberId) {
       try {
         const entries = await _rentEntries(key);
         const e = rentEntryFor(entries, m);
+        if (!e) throw new Error("That rent entry is gone — reload the page");
+        e.advance_restoring = true;
+        await _saveEntries(key, entries);
         await dbSetAdvance(m.id, before);
         if (e.replaced_by) await dbRestoreMember(m.id);
         const undone = undoAdvance(e).entry;

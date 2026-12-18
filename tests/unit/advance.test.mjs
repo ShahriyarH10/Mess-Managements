@@ -1,6 +1,7 @@
 // House advance: the advance a member paid covers their rent for their last month.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { loadHelpers } from "./load-helpers.mjs";
 
 const h = loadHelpers();
@@ -98,4 +99,25 @@ test("moving house: each advance covers that member's rent", () => {
 test("typing a paid amount on Room Rent does not throw", () => {
   const page = loadHelpers(["js/core/icons.js", "js/manager/utility.js"]);
   assert.doesNotThrow(() => page.get("updRentAutoStatus")("a"));
+});
+
+test("undo restores the advance only if nothing changed it since", () => {
+  const can = flows.get("canUndoCover");
+  const e = { advance_used: 4000, advance_before: 4000 };
+  assert.equal(can({ advance: 0 }, e), true);
+  assert.equal(can({ advance: 4000 }, e), false);   // a new house's advance, same amount
+  assert.equal(can({ advance: 6000 }, e), false);
+  assert.equal(can({ advance: 4000 }, { ...e, advance_restoring: true }), true); // retry of a half-done undo
+});
+
+test("rent cannot be saved below what the advance already covered", () => {
+  const over = h.get("coverExceedsRent");
+  assert.equal(over({ rent: 3500, advance_used: 4000 }), true);
+  assert.equal(over({ rent: 4000, advance_used: 4000 }), false);
+  assert.equal(over({ rent: 0 }), false);
+});
+
+test("the migration carries the planned-last-day sign-in rules", () => {
+  const sql = readFileSync(new URL("../../supabase/member-advance.sql", import.meta.url), "utf8");
+  for (const part of ["function mm_bump_session", "function mm_session_ok", "Asia/Dhaka", "revoked_sessions"]) assert.ok(sql.includes(part), part);
 });

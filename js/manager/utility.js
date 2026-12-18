@@ -152,6 +152,9 @@ async function _saveRent() {
     notes:  cleanText(document.getElementById("rn-"+m.id)?.value||""),
   }));
   try{
+    const stored = await mustRead(getClient().from("rent").select("entries").eq("mess_id", messId()).eq("month_key", key).maybeSingle());
+    const low = listed.map((row, i) => mergeRentRow(rentEntryFor(stored?.entries, shown[i]), row)).find(coverExceedsRent);
+    if (low) { toast(`${_decodeName(low.name)}'s rent can't be lower than the ${fmtTk(low.advance_used)} covered by advance — press Undo first`, "error"); return; }
     // Room Rent is where totals are corrected — it records no receipts (cash goes
     // through Collect Payment, which does). Read only to keep former members' entries.
     const before = await mustRead(getClient().from("rent").select("entries").eq("mess_id", messId()).eq("month_key", key).maybeSingle());
