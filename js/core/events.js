@@ -36,7 +36,8 @@
      be added here, or its button logs "Handler not allowed". Check with:
        node scripts/check-handlers.mjs */
   const HANDLERS = new Set([
-    "addMember", "archiveMember", "backToManagerView", "bcCount", "buildMyReceiptsList", "bzsAddItem",
+    "addMember", "archiveMember", "loadReplaceRent", "openMoveHouse", "openReplaceFlow", "previewMove",
+    "previewReplace", "saveNewHouse", "undoAdvanceCover", "backToManagerView", "bcCount", "buildMyReceiptsList", "bzsAddItem",
     "bzsAmountEdit", "bzsItemEdit", "bzsPrintedEdit", "bzsRefreshExisting", "bzsRemoveItem", "bzsSetMode",
     "bzsShareToggle", "bzsShopEdit", "bzsUseAmount", "cancelAbsence", "carryReturnRow",
     "clearAbsenceRange", "clearAuditRangeSeg", "clearBazar", "closeBazarScan", "closeConfirm",

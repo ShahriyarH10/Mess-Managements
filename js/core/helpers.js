@@ -618,14 +618,14 @@ function applyAdvance(entry, advance) {
   const used = Number(entry?.advance_used || 0) > 0 ? 0
     : round2(Math.min(have, Math.max(0, rentDueOf(entry) - Number(entry?.paid || 0))));
   const next = { ...entry };
-  if (used > 0) { next.advance_used = used; next.status = _rentStatusOf(next); }
+  if (used > 0) { next.advance_used = used; next.advance_before = have; next.status = _rentStatusOf(next); }
   return { entry: next, used, left: round2(have - used) };
 }
 
 function undoAdvance(entry) {
   const restored = round2(Number(entry?.advance_used || 0));
   const next = { ...entry };
-  delete next.advance_used; delete next.replaced_by; delete next.replacement_advance;
+  delete next.advance_used; delete next.advance_before; delete next.replaced_by; delete next.replacement_advance;
   next.status = _rentStatusOf(next);
   return { entry: next, restored };
 }
@@ -633,7 +633,7 @@ function undoAdvance(entry) {
 /* A rent sheet row being re-saved: the form doesn't show the advance fields, so keep them. */
 function mergeRentRow(old, row) {
   const next = { ...row };
-  ["advance_used", "replaced_by", "replacement_advance"].forEach(k => { if (old && old[k] != null) next[k] = old[k]; });
+  ["advance_used", "advance_before", "replaced_by", "replacement_advance"].forEach(k => { if (old && old[k] != null) next[k] = old[k]; });
   return next;
 }
 

@@ -65,6 +65,7 @@ mess-manager/
     │   ├── collect-returns.js    ← Return Amount table (change/credit given back) + change receipts
     │   ├── collect-credit.js     ← Credit receipt modal/copy/print
     │   └── members.js            ← Add/edit/delete members, transfer role, settings page
+    │   └── advance.js            ← House advance: replace a member, move house, undo
     │
     └── member/                   ← Only loaded/used when role === "member"
         ├── dashboard.js          ← My Dashboard: settlement stats, today's meals, What I Owe

@@ -70,3 +70,27 @@ test("saving the rent sheet keeps what the advance covered", () => {
   assert.deepEqual([merged.rent, merged.advance_used, merged.replaced_by, merged.replacement_advance], [4200, 4000, "d", 4000]);
   assert.equal(h.get("mergeRentRow")(undefined, { rent: 1 }).advance_used, undefined);
 });
+
+const flows = loadHelpers(["js/manager/advance.js"]);
+const J = (o) => JSON.parse(JSON.stringify(o));
+
+test("replacement: dates, amounts, and an equal advance", () => {
+  const plan = flows.get("planReplacement");
+  const leaver = { id: "c", advance: 4000 };
+  assert.deepEqual(J(plan({ leaver, lastMonth: "2026-12", rent: 4000, paid: 0, advance: 4000 })),
+    { joined: "2027-01-01", leftAt: "2026-12-31", used: 4000, leaverPays: 0, houseReceives: 4000 });
+  assert.equal(plan({ leaver, lastMonth: "2027-02", rent: 4000, paid: 0, advance: 4000 }).leftAt, "2027-02-28");
+  assert.throws(() => plan({ leaver, lastMonth: "2026-12", rent: 4000, paid: 0, advance: 3000 }), /same as/);
+});
+
+test("replacement retried after the rent sheet was saved gives the same numbers", () => {
+  const entry = flows.get("applyAdvance")({ rent: 4000, paid: 0 }, 4000).entry;
+  const c = flows.get("coverRow")({ id: "c", advance: 0 }, entry);
+  assert.deepEqual([c.used, c.left, c.before], [4000, 0, 4000]);
+});
+
+test("moving house: each advance covers that member's rent", () => {
+  const members = [{ id: "a", advance: 4000 }, { id: "b", advance: 3000 }, { id: "c", advance: 0 }];
+  const entries = members.map(m => ({ member_id: m.id, rent: 4000, paid: 0 }));
+  assert.deepEqual(Array.from(flows.get("planMove")(members, entries), r => r.pays), [0, 1000, 4000]);
+});

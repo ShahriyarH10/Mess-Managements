@@ -135,7 +135,8 @@ function renderMembersTable() {
       <td><div style="display:flex;gap:4px">
         <button class="btn btn-ghost btn-sm" data-on-click="openEditMemberModal('${m.id}')">Edit</button>
         <button class="btn btn-ghost btn-sm" data-mid="${m.id}" data-on-click="openManagerResetPasswordModal(this.dataset.mid)" title="Reset password">${ic("key")}</button>
-        ${isMgr ? `<button class="btn btn-ghost btn-sm" disabled style="opacity:.4">Remove</button>` : `<button class="btn btn-danger btn-sm" data-on-click="openLeavingFlow('${m.id}')">Remove</button>`}
+        ${isMgr ? `<button class="btn btn-ghost btn-sm" disabled style="opacity:.4">Remove</button>` : `<button class="btn btn-ghost btn-sm" data-on-click="openReplaceFlow('${m.id}')">Replace</button>
+        <button class="btn btn-danger btn-sm" data-on-click="openLeavingFlow('${m.id}')">Remove</button>`}
       </div></td>
     </tr>`;
   }).join("")}</tbody></table>`;
@@ -420,6 +421,7 @@ async function openLeavingFlow(id) {
       ${ic("check")} Balance is clear — safe to remove.
     </div>`}
 
+    ${Number(m.advance) > 0 ? `<div style="font-size:12px;color:var(--accent);margin-bottom:12px">${ic("alert", "ic-amber")} Their advance of ${fmtTk(Number(m.advance))} will not be used. If someone is taking their place, use Replace instead.</div>` : ""}
     <div class="field">
       <label>Last day living here</label>
       <input type="date" class="input" id="leave-date" value="${today()}"/>

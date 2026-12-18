@@ -44,6 +44,16 @@ The two worlds share the page code but nothing else: separate URL namespaces, se
 
 The sandbox is an in-memory, PostgREST-style client (`js/demo/`) seeded with a fictional Dhaka mess (a full year of meals, bazar, rent and bills, plus announcements, requests, audit log). It behaves like the real app end to end: create a sandbox mess → you're its manager → add members (PBKDF2-hashed passwords) → **Switch to Member view** (or sign out and sign in as them at `#/demo/login`; the sample accounts are `demo_manager` / `demo_member`, password `Demo@1234`). A refresh keeps the sandbox data, closing the tab discards it, and **Reset demo data** returns to the sample mess.
 
+## House advance
+
+A member's advance (Members → Edit) is used as their rent for their last month.
+
+- **Replace** (Members): the leaver's advance covers their rent, the new member's advance fills their place.
+- **Move house** (Room Rent): every member's advance covers that month, then you enter the new rents and advances.
+- **Undo** is on the Room Rent page while the month is unlocked.
+
+Database: run `supabase/member-advance.sql`.
+
 Feature flags live in `js/core/env.js`:
 
 | Flag | Default | Meaning |

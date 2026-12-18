@@ -20,7 +20,9 @@ function renderRent(el) {
     <div class="card">
       <div id="rent-stats" class="ut-summary"></div>
       <div class="ut-rows" id="rent-rows"><div class="loading"><div class="spinner"></div>Loading…</div></div>
+      <div id="rent-advance"></div>
       <div class="ent-foot" style="padding:14px 0 0;border-top:0">
+        <button class="btn btn-ghost" data-on-click="openMoveHouse()">${ic("home")} Move house</button>
         <button class="btn btn-ghost" data-on-click="markAllRentPaid()">${ic("check")} Mark all paid</button>
         <button class="btn btn-primary" data-on-click="saveRent()">${ic("save")} Save rent</button>
       </div>
@@ -88,6 +90,7 @@ function updRentAutoStatus(memberId) {
   else if (paid >= due) statSel.value = "paid";
   else                  statSel.value = "partial";
   rentStatusChanged(memberId);
+  const covered=document.getElementById("rent-advance"); if(covered) covered.innerHTML=advanceCoverList(rec?.entries);
   updRentSum();
 }
 
