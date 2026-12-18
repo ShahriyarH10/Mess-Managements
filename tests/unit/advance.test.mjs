@@ -96,6 +96,6 @@ test("moving house: each advance covers that member's rent", () => {
 });
 
 test("typing a paid amount on Room Rent does not throw", () => {
-  const page = loadHelpers(["js/manager/utility.js"]);
+  const page = loadHelpers(["js/core/icons.js", "js/manager/utility.js"]);
   assert.doesNotThrow(() => page.get("updRentAutoStatus")("a"));
 });
