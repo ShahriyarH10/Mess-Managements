@@ -652,7 +652,7 @@ function showProfileDetail(id,allM,allB,allR,allU,currentRentRec,currentUtilRec,
 
   document.getElementById("modal-content").innerHTML=`
     ${multiMonthBanner}
-    <div class="pf-head pd-head ${pays ? "mb-pay" : gets ? "mb-get" : ""}">
+    <div class="card pf-head pd-head ${pays ? "mb-pay" : gets ? "mb-get" : ""}">
       <div class="pf-id">
         <div class="avatar pf-av" style="background:${col.bg};color:${col.fg}">${avFace(member.id, member.name)}</div>
         <div class="pf-who">
