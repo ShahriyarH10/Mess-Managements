@@ -42,7 +42,7 @@ const MemberKeys = (() => {
     dirMess = messIdValue || null;
     nameById = new Map(); idByExact = new Map(); idByNorm = new Map();
     const active = new Set();
-    const ordered = [...(rows || [])].sort((a, b) => (a.left_at ? 1 : 0) - (b.left_at ? 1 : 0));
+    const ordered = [...(rows || [])].sort((a, b) => (hasLeft(a) ? 1 : 0) - (hasLeft(b) ? 1 : 0));
     const add = (map, key, id) => {
       if (!key) return;
       const prev = map.get(key);
@@ -52,7 +52,7 @@ const MemberKeys = (() => {
     ordered.forEach(m => {
       if (!m || !m.id) return;
       const id = String(m.id);
-      if (!m.left_at) active.add(id);
+      if (!hasLeft(m)) active.add(id);
       nameById.set(id, m.name);
       [m.name, unescape(m.name)].forEach(n => { add(idByExact, n, id); add(idByNorm, norm(n), id); });
     });

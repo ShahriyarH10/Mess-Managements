@@ -104,7 +104,7 @@ function buildReturnTable() {
         <div class="cp-mcard-head">
           <div class="cp-mcard-avatar" style="background:${av.bg};color:${av.color}">${avFace(m.id, m.name)}</div>
           <div>
-            <div class="cp-mcard-name">${m.name}${m.left_at ? ' <span class="badge" style="font-size:9px" title="Moved out — settling their last month">left</span>' : ''}</div>
+            <div class="cp-mcard-name">${m.name}${hasLeft(m) ? ' <span class="badge" style="font-size:9px" title="Moved out — settling their last month">left</span>' : ''}</div>
             <div style="font-size:11px;color:var(--green);margin-top:1px">Return money to this member</div>
           </div>
           <div class="cp-mcard-total">

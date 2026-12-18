@@ -51,3 +51,14 @@ test("settlement charges rent net of the advance, and carries none forward", () 
   assert.deepEqual([p.roomRent, p.advanceUsed, p.netPayable], [0, 4000, 0]);
   assert.equal(h.get("calcPrevDueForMember")(m, [], [], [rec], [], "2027-01"), 0);
 });
+
+test("a planned last day keeps the member until that day", () => {
+  const left = h.get("hasLeft"), t = "2026-12-18";
+  assert.equal(left({ left_at: null }, t), false);
+  assert.equal(left({ left_at: "2026-12-17" }, t), true);
+  assert.equal(left({ left_at: "2026-12-18" }, t), true);
+  assert.equal(left({ left_at: "2026-12-19" }, t), false);
+  const m = { joined: "2026-01-01", left_at: "2026-12-31" };
+  assert.equal(h.get("memberActiveInMonth")(m, "2026-12"), true);
+  assert.equal(h.get("memberActiveInMonth")(m, "2027-01"), false);
+});

@@ -53,6 +53,10 @@ const b64urlDecode = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/")
 /* The project's own asymmetric signing key (secret MM_JWT_PRIVATE_JWK: an EC P-256 private
    key as JWK JSON, with a "kid"; scripts/gen-jwt-key.mjs makes one). Unset = HS256 only. */
 type SigningJwk = JsonWebKey & { kid: string };
+// left_at is the member's last day (Bangladesh time). A later date is a planned leave.
+const hasLeft = (leftAt: string | null) =>
+  !!leftAt && String(leftAt).slice(0, 10) <= new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+
 function envSigningJwk(): SigningJwk | null {
   const raw = Deno.env.get("MM_JWT_PRIVATE_JWK") || "";
   if (!raw) return null;
@@ -100,7 +104,7 @@ async function verifySession(token: string, secret: string, db: SessionDb): Prom
     .select("id, mess_id, role, left_at, session_valid_after")
     .eq("id", claims.member_id).maybeSingle();
   if (error || !m) return null;
-  if (m.left_at || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
+  if (hasLeft(m.left_at) || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
   if (m.session_valid_after) {
     const cutoff = Math.floor(new Date(m.session_valid_after).getTime() / 1000);
     if (!(Number(claims.iat) >= cutoff)) return null;

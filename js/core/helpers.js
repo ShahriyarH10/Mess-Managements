@@ -412,6 +412,11 @@ function utilShareFromRecord(record, keys) {
    so the people who move out / move in mid-year each pay only for their own
    months: a leaver's last month of meals + khala is still billed in the next
    settlement, and a newcomer never shares bills from before they joined. */
+/* left_at is the last day. A date still ahead is a planned leave: they stay a member. */
+function hasLeft(m, todayStr) {
+  return !!m?.left_at && String(m.left_at).slice(0, 10) <= (todayStr || today());
+}
+
 function memberActiveInMonth(m, key) {
   if (!m || !key) return false;
   const joined = String(m.joined || "").slice(0, 10);
@@ -671,7 +676,7 @@ function calcMemberSettlement(member, allMeals, allBazar, currentRentRec, curren
     totalMeals: totals.totalMeals, totalBazar: totals.totalBazar, mealRate: totals.mealRate,
     memberMeals, memberBazar, mealCost, roomRent, roomRentPaid, advanceUsed,
     prepaidTotal, prepaidUtility, khalaTotal, otherTotal, khalaShare, otherShare, postpaidUtility,
-    prepaidCount, postpaidCount, isFormer: !!member.left_at,
+    prepaidCount, postpaidCount, isFormer: hasLeft(member),
     utilityPaid, utilityStatus: utilPayment.status || "unpaid", rentStatus: rentEntry.status || "unpaid",
     mealBalance, messCredit, mealPaid, creditPaid, totalPay, netPayable,
   };

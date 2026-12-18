@@ -325,7 +325,7 @@ function buildCollectTable() {
         <div class="cp-mcard-head">
           <div class="cp-mcard-avatar" style="background:${av.bg};color:${av.color}">${avFace(m.id, m.name)}</div>
           <div>
-            <div class="cp-mcard-name">${m.name}${m.left_at ? ' <span class="badge" style="font-size:9px" title="Moved out — settling their last month">left</span>' : ''}</div>
+            <div class="cp-mcard-name">${m.name}${hasLeft(m) ? ' <span class="badge" style="font-size:9px" title="Moved out — settling their last month">left</span>' : ''}</div>
             ${r.messCredit > 0 ? `<span class="cp-carry-tag is-green" title="Carry-forward credit from a previous month, reducing this month's total">${ic("undo")} −${fmtTk(r.messCredit)} carried-forward credit</span>` : ''}
           </div>
           <div class="cp-mcard-total">

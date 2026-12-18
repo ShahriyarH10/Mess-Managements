@@ -120,7 +120,7 @@ async function doLogin() {
 
     if (memberRow) {
       const match = await comparePassword(pass, memberRow.password);
-      if (match && memberRow.left_at) { showLoginError("This account was removed from the mess. Ask the manager to restore it."); return; }
+      if (match && hasLeft(memberRow)) { showLoginError("This account was removed from the mess. Ask the manager to restore it."); return; }
       if (match) {
         resetLoginAttempts();
         // Ensure mess object is populated

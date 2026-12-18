@@ -31,7 +31,9 @@ language plpgsql as $$
 begin
   if new.password  is distinct from old.password
   or new.role      is distinct from old.role
-  or new.left_at   is distinct from old.left_at
+  or (new.left_at is distinct from old.left_at
+      -- a planned (future) last day must not sign the member out yet
+      and (new.left_at is null or new.left_at <= (now() at time zone 'Asia/Dhaka')::date))
   or new.mess_id   is distinct from old.mess_id then
     new.session_valid_after := date_trunc('second', now());
   end if;
@@ -69,7 +71,7 @@ begin
     where m.id::text      = j->>'member_id'
       and m.mess_id::text = j->>'mess_id'
       and m.role          = j->>'app_role'
-      and m.left_at is null
+      and (m.left_at is null or m.left_at > (now() at time zone 'Asia/Dhaka')::date)
       and (m.session_valid_after is null
            or coalesce((j->>'iat')::bigint, 0) >= extract(epoch from m.session_valid_after)::bigint)
   ) into ok;

@@ -126,8 +126,8 @@ async function dbGetMembers() {
     if (!error) {
       const all = sanitize(data || []);
       MemberKeys.setDirectory(messId(), all);
-      formerMembers = all.filter(m => m.left_at);
-      return all.filter(m => !m.left_at);
+      formerMembers = all.filter(m => hasLeft(m));
+      return all.filter(m => !hasLeft(m));
     }
     const missing = _memberOptCols.find(c => (error.message || "").includes(c));
     if (!missing) throw error;

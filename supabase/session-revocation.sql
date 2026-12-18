@@ -36,7 +36,7 @@ begin
     where m.id::text      = j->>'member_id'
       and m.mess_id::text = j->>'mess_id'
       and m.role          = j->>'app_role'
-      and m.left_at is null
+      and (m.left_at is null or m.left_at > (now() at time zone 'Asia/Dhaka')::date)
       and (m.session_valid_after is null
            or coalesce((j->>'iat')::bigint, 0) >= extract(epoch from m.session_valid_after)::bigint)
   ) and not exists (

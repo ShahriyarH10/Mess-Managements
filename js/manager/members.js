@@ -443,7 +443,7 @@ async function archiveMember(id) {
       try {
         await dbArchiveMember(id, leftAt);
         await logAudit("update", "member", m.name, `Member "${m.name}" removed (archived — records kept), last day ${leftAt}`);
-        members = await dbGetMembers(); buildInitialsMap(members); toast(name + ' removed — records kept'); renderMembersTable(); renderRolesList(); _renderTransferList();
+        members = await dbGetMembers(); buildInitialsMap(members); toast(hasLeft({ left_at: leftAt }) ? name + ' removed — records kept' : name + ' will leave on ' + leftAt); renderMembersTable(); renderRolesList(); _renderTransferList();
       } catch(e) { toast('Error: ' + e.message, 'error'); }
     }
   });

@@ -65,6 +65,10 @@ const b64urlDecode = (s: string) => atob(s.replace(/-/g, "+").replace(/_/g, "/")
 /* The project's own asymmetric signing key (secret MM_JWT_PRIVATE_JWK: an EC P-256 private
    key as JWK JSON, with a "kid"; scripts/gen-jwt-key.mjs makes one). Unset = HS256 only. */
 type SigningJwk = JsonWebKey & { kid: string };
+// left_at is the member's last day (Bangladesh time). A later date is a planned leave.
+const hasLeft = (leftAt: string | null) =>
+  !!leftAt && String(leftAt).slice(0, 10) <= new Date(Date.now() + 6 * 3600_000).toISOString().slice(0, 10);
+
 function envSigningJwk(): SigningJwk | null {
   const raw = Deno.env.get("MM_JWT_PRIVATE_JWK") || "";
   if (!raw) return null;
@@ -112,7 +116,7 @@ async function verifySession(token: string, secret: string, db: SessionDb): Prom
     .select("id, mess_id, role, left_at, session_valid_after")
     .eq("id", claims.member_id).maybeSingle();
   if (error || !m) return null;
-  if (m.left_at || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
+  if (hasLeft(m.left_at) || m.mess_id !== claims.mess_id || m.role !== claims.app_role) return null;
   if (m.session_valid_after) {
     const cutoff = Math.floor(new Date(m.session_valid_after).getTime() / 1000);
     if (!(Number(claims.iat) >= cutoff)) return null;
@@ -327,7 +331,7 @@ async function login(body: any, ip: string) {
   for (const m of candidates) {
     if (!(await verifyPassword(password, m.password))) continue;
     // Removed members are archived (left_at set), never deleted — they can't sign in
-    if (m.left_at) { archived = true; continue; }
+    if (hasLeft(m.left_at)) { archived = true; continue; }
     if (!isCurrentHash(String(m.password))) {
       await db.from("members").update({ password: await hashPassword(password) }).eq("id", m.id);
     }
@@ -376,7 +380,7 @@ async function changePassword(body: any, auth: string | null) {
   if (await tooManyFailures(key)) return json({ error: `Too many attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
   const { data: m } = await db.from("members").select("id, mess_id, name, username, role, left_at, password")
     .eq("id", claims.member_id).maybeSingle();
-  if (!m || m.left_at || m.mess_id !== claims.mess_id) return json({ error: "Please sign in again." }, 401);
+  if (!m || hasLeft(m.left_at) || m.mess_id !== claims.mess_id) return json({ error: "Please sign in again." }, 401);
   if (!(await verifyPassword(current, m.password))) { await recordAttempt(key, false); return json({ error: "Current password is incorrect." }, 401); }
   // Changing the password ends every other session (security-hardening.sql bumps
   // members.session_valid_after), so hand this device a fresh token.
@@ -421,7 +425,7 @@ async function refresh(body: any) {
   // role / membership change (compared in whole seconds, like iat).
   const started = Math.floor(new Date(row.family_started).getTime() / 1000);
   const cutoff = m?.session_valid_after ? Math.floor(new Date(m.session_valid_after).getTime() / 1000) : 0;
-  if (!m || m.left_at || started < cutoff) { await revokeFamily(row.family); return again(); }
+  if (!m || hasLeft(m.left_at) || started < cutoff) { await revokeFamily(row.family); return again(); }
   return json({
     token: await accessToken(m),
     refresh: await issueRefresh(m.id, row.family, row.family_started),
