@@ -62,3 +62,11 @@ test("a planned last day keeps the member until that day", () => {
   assert.equal(h.get("memberActiveInMonth")(m, "2026-12"), true);
   assert.equal(h.get("memberActiveInMonth")(m, "2027-01"), false);
 });
+
+test("saving the rent sheet keeps what the advance covered", () => {
+  const merged = h.get("mergeRentRow")(
+    { member_id: "a", rent: 4000, advance_used: 4000, replaced_by: "d", replacement_advance: 4000 },
+    { member_id: "a", rent: 4200, paid: 0, status: "unpaid", notes: "" });
+  assert.deepEqual([merged.rent, merged.advance_used, merged.replaced_by, merged.replacement_advance], [4200, 4000, "d", 4000]);
+  assert.equal(h.get("mergeRentRow")(undefined, { rent: 1 }).advance_used, undefined);
+});

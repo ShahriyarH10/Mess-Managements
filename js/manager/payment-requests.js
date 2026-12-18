@@ -106,7 +106,7 @@ async function applyCollectPayment(m, month, year, key, row, amount) {
       const entries = withRentEntries(latest?.entries, members);   // keeps former members' entries
       const target = rentEntryFor(entries, m);
       target.paid   = round2(Number(target.paid || 0) + allocRent);
-      target.status = target.paid <= 0 ? "unpaid" : target.paid >= target.rent ? "paid" : "partial";
+      target.status = target.paid <= 0 ? "unpaid" : target.paid >= rentDueOf(target) ? "paid" : "partial";
       await dbUpsertRent(month, year, key, entries);
       wrote = true;
     }

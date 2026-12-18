@@ -760,7 +760,7 @@ async function loadMyProfile(member) {
   const mealNet  = round2(settlementCalc.memberBazar + settlementCalc.mealPaid - settlementCalc.mealCost);
   const myRentEntry = rentEntryFor(profRentRes?.entries, member) || {};
   const myUtilPay   = (curUtilRec?.payments || {})[member.name] || {};
-  const rentNet  = round2(Number(myRentEntry.paid || 0) - Number(myRentEntry.rent || 0));
+  const rentNet  = round2(Number(myRentEntry.paid || 0) - rentDueOf(myRentEntry));
   const utilNet  = getUtilityBalance(member, curUtilRec, prevUtilRec);
   const rc = myRentEntry.status === "paid" ? "badge-green" : myRentEntry.status === "partial" ? "badge-amber" : "badge-red";
   const uc = myUtilPay.status   === "paid" ? "badge-green" : myUtilPay.status   === "partial" ? "badge-amber" : "badge-red";

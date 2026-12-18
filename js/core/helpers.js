@@ -630,6 +630,13 @@ function undoAdvance(entry) {
   return { entry: next, restored };
 }
 
+/* A rent sheet row being re-saved: the form doesn't show the advance fields, so keep them. */
+function mergeRentRow(old, row) {
+  const next = { ...row };
+  ["advance_used", "replaced_by", "replacement_advance"].forEach(k => { if (old && old[k] != null) next[k] = old[k]; });
+  return next;
+}
+
 function calcMemberSettlement(member, allMeals, allBazar, currentRentRec, currentUtilRec, previousUtilRec, settlementKey) {
   const settlementMonth = monthIndexFromKey(settlementKey);
   const settlementYear  = yearFromKey(settlementKey);

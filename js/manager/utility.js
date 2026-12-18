@@ -30,6 +30,8 @@ function renderRent(el) {
   loadRentMonth(); loadRentHistory();
 }
 
+let _rentReplacement = 0; // new members' advances going into the shown month's rent
+
 async function loadRentMonth() {
   members = await dbGetMembers(); buildInitialsMap(members);
   const month=parseInt(document.getElementById("rent-month")?.value||0);
@@ -37,17 +39,19 @@ async function loadRentMonth() {
   const key=monthKey(year,month);
   const {data:rec}=await getClient().from("rent").select("*").eq("mess_id",messId()).eq("month_key",key).maybeSingle();
   const wrap=document.getElementById("rent-rows"); if(!wrap) return;
+  _rentReplacement=round2((rec?.entries||[]).reduce((s,e)=>s+Number(e.replacement_advance||0),0));
   wrap.innerHTML=`<div class="ut-row rent-row ut-row-head"><span>Member</span><span>Rent</span><span>Paid</span><span>Status</span><span>Note</span></div>`+members.filter(m=>memberActiveInMonth(m,key)).map((m,i)=>{
     const e=rentEntryFor(rec?.entries, m)||{};
     const due=Number(e.rent||m.rent||0);
+    const used=Number(e.advance_used||0), net=rentDueOf({ rent: due, advance_used: used });
     const paid=Number(e.paid||0);
     const status=e.status||"unpaid";
     const notes=e.notes||"";
     const col=avatarCol(i);
     return `<div class="ut-row rent-row" id="rr-${m.id}" data-status="${status}">
-      <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${escapeHtml(m.name)}${m.room ? `<span class="dk-mini" style="margin-left:4px">· ${escapeHtml(m.room)}</span>` : ""}</div>
-      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" value="${due}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
-      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" value="${paid}" data-due="${due}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
+      <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${escapeHtml(m.name)}${m.room ? `<span class="dk-mini" style="margin-left:4px">· ${escapeHtml(m.room)}</span>` : ""}${used ? `<span class="dk-mini" style="margin-left:4px">· Covered by advance ${fmtTk(used)}</span>` : ""}</div>
+      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" value="${due}" data-used="${used}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
+      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" value="${paid}" data-due="${net}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
       <select class="input input-sm ut-status" id="rs-${m.id}" data-on-change="rentStatusChanged('${m.id}')">
         <option value="paid"    ${status==="paid"   ?"selected":""}>Paid</option>
         <option value="partial" ${status==="partial"?"selected":""}>Partial</option>
@@ -59,11 +63,16 @@ async function loadRentMonth() {
   updRentSum();
 }
 
+/* What is still owed on a row: the Rent box minus what the advance covered. */
+function _rowRentDue(input) {
+  return rentDueOf({ rent: parseFloat(input.value || 0), advance_used: Number(input.dataset.used || 0) });
+}
+
 function updRentDue(memberId) {
   const dueInput=document.getElementById("rd-"+memberId);
   const paidInput=document.getElementById("rp-"+memberId);
   if(!dueInput||!paidInput) return;
-  paidInput.dataset.due=dueInput.value||0;
+  paidInput.dataset.due=_rowRentDue(dueInput);
   updRentAutoStatus(memberId);
 }
 
@@ -73,9 +82,9 @@ function updRentAutoStatus(memberId) {
   const paidInput = document.getElementById("rp-"+memberId);
   const statSel   = document.getElementById("rs-"+memberId);
   if (!dueInput || !paidInput || !statSel) { updRentSum(); return; }
-  const due  = parseFloat(dueInput.value  || 0);
+  const due  = _rowRentDue(dueInput);
   const paid = parseFloat(paidInput.value || 0);
-  if (paid <= 0)        statSel.value = "unpaid";
+  if (paid <= 0 && !(due === 0 && Number(dueInput.dataset.used || 0) > 0)) statSel.value = "unpaid";
   else if (paid >= due) statSel.value = "paid";
   else                  statSel.value = "partial";
   rentStatusChanged(memberId);
@@ -94,10 +103,11 @@ function updRentSum() {
     const di=document.getElementById("rd-"+m.id);
     const pi=document.getElementById("rp-"+m.id);
     if(!di||!pi) return;
-    due+=parseFloat(di.value||0);
+    due+=_rowRentDue(di);
     paid+=parseFloat(pi.value||0);
   });
   const el=document.getElementById("rent-stats"); if(!el) return;
+  const replacement=_rentReplacement;
   const out=round2(due-paid), rate=due>0?Math.min(100,Math.round((paid/due)*100)):0;
   const month=parseInt(document.getElementById("rent-month")?.value||0);
   el.innerHTML=`
@@ -107,6 +117,7 @@ function updRentSum() {
       <span class="ent-pill ent-g">Collected <b>${fmtTk(paid)}</b></span>
       <span class="ent-pill">Outstanding <b style="color:${out>0?"var(--red)":"var(--green)"}">${out>0?fmtTk(out):ic("check")+" None"}</b></span>
     </div>
+    ${replacement ? `<div class="dk-mini">Replacement advance ${fmtTk(replacement)} is paid to the landlord with this month's rent</div>` : ""}
     <div class="dk-bar ut-progress"><i style="width:${rate}%;background:${rate>=100?"var(--green)":"var(--warn)"}"></i></div>`;
 }
 
@@ -115,7 +126,7 @@ function markAllRentPaid() {
     const rd=document.getElementById("rd-"+m.id);
     const rp=document.getElementById("rp-"+m.id);
     const rs=document.getElementById("rs-"+m.id);
-    if(rd&&rp&&rs){ const due=parseFloat(rd.value||0); rp.value=due; rp.dataset.due=due; rs.value="paid"; rentStatusChanged(m.id); }
+    if(rd&&rp&&rs){ const due=_rowRentDue(rd); rp.value=due; rp.dataset.due=due; rs.value="paid"; rentStatusChanged(m.id); }
   });
   updRentSum();
 }
@@ -143,7 +154,7 @@ async function _saveRent() {
     const before = await mustRead(getClient().from("rent").select("entries").eq("mess_id", messId()).eq("month_key", key).maybeSingle());
     // the form lists current members only: keep everyone else's entries (former members) as they are
     const others = (before?.entries || []).filter(e => !shown.some(m => rentEntryFor([e], m)));
-    const entries = [...listed, ...others];
+    const entries = [...listed.map((row, i) => mergeRentRow(rentEntryFor(before?.entries, shown[i]), row)), ...others];
     await dbUpsertRent(month,year,key,entries);
     const diffs = [];
     shown.forEach(m => {
@@ -165,7 +176,7 @@ async function loadRentHistory() {
 
   wrap.innerHTML = all.slice(0, 12).map(r => {
     const es    = r.entries || [];
-    const due   = es.reduce((s, e) => s + Number(e.rent || 0), 0);
+    const due   = es.reduce((s, e) => s + rentDueOf(e), 0);
     const paid  = es.reduce((s, e) => s + Number(e.paid || 0), 0);
     const rate  = due > 0 ? Math.min(100, Math.round((paid / due) * 100)) : 0;
     const done  = es.filter(e => e.status === "paid").length;

@@ -506,7 +506,7 @@ async function renderMyPayments(el) {
   // This month: rent due/paid and my utility share/paid (same share rule as saving)
   const rentRec   = (allRent || []).find(r => r.month_key === key);
   const rentEntry = rentEntryFor(rentRec?.entries, member) || {};
-  const rentDue   = Number(rentEntry.rent || 0), rentPaid = Number(rentEntry.paid || 0);
+  const rentDue   = rentDueOf(rentEntry), rentPaid = Number(rentEntry.paid || 0);
   const rentLeft  = round2(Math.max(0, rentDue - rentPaid));
   const utilTotal = utilTotalFromBills(utilBy[key]?.bills || {}, UTIL_PREPAID_KEYS) + utilTotalFromBills(utilBy[prev.key]?.bills || {}, UTIL_POSTPAID_KEYS);
   const utilShare = members.length ? utilShareFor(key, utilBy[key], utilBy[prev.key], member) : 0;
@@ -518,7 +518,7 @@ async function renderMyPayments(el) {
   const hist = [];
   (allRent || []).forEach(r => {
     const e = rentEntryFor(r.entries, member);
-    if (e && Number(e.paid || 0) > 0) hist.push({ key: r.month_key, type: "Rent", icon: "" + ic("home") + "", paid: Number(e.paid), of: Number(e.rent || 0), status: e.status, note: e.notes });
+    if (e && Number(e.paid || 0) > 0) hist.push({ key: r.month_key, type: "Rent", icon: "" + ic("home") + "", paid: Number(e.paid), of: rentDueOf(e), status: e.status, note: e.notes });
   });
   (allUtil || []).forEach(r => {
     const p = (r.payments || {})[member.name];
@@ -551,7 +551,7 @@ async function renderMyPayments(el) {
   <div class="content dk">
     <div class="pf-tiles ml-tiles3">
       ${tile("" + ic("home") + "", "Rent · " + MONTHS[month], rentDue ? (rentLeft ? fmtTk(rentLeft) + " due" : "" + ic("check") + " Paid") : "—",
-          rentDue ? `${fmtTk(rentPaid)} of ${fmtTk(rentDue)} paid` : "no rent set yet", pct(rentPaid, rentDue), rentDue ? (rentLeft ? "var(--red)" : "var(--green)") : null)}
+          rentEntry.advance_used ? `Covered by advance ${fmtTk(rentEntry.advance_used)} · ${fmtTk(rentPaid)} of ${fmtTk(rentDue)} paid` : rentDue ? `${fmtTk(rentPaid)} of ${fmtTk(rentDue)} paid` : "no rent set yet", pct(rentPaid, rentDue), rentDue ? (rentLeft ? "var(--red)" : "var(--green)") : null)}
       ${tile("" + ic("zap") + "", "Utility share · " + MONTHS[month], utilShare ? (utilLeft ? fmtTk(utilLeft) + " due" : "" + ic("check") + " Paid") : "—",
           utilShare ? `${fmtTk(utilPaid)} of ${fmtTk(utilShare)} paid` : "no bills yet", pct(utilPaid, utilShare), utilShare ? (utilLeft ? "var(--red)" : "var(--green)") : null)}
       ${tile("" + ic("pin") + "", "Left to pay", totalLeft ? fmtTk(totalLeft) : "" + ic("check") + " Nothing", "rent + utility this month", null, totalLeft ? "var(--red)" : "var(--green)")}
@@ -667,7 +667,7 @@ async function _saveMyPaymentEntry() {
 
         found = true;
 
-        const rentDue = Number(e.rent || 0);
+        const rentDue = rentDueOf(e);
         const newPaid = round2(Number(e.paid || 0) + amount);
 
         return {

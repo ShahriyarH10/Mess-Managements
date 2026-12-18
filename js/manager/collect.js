@@ -501,7 +501,7 @@ async function _saveCollectRow(memberId) {
       const target = rentEntryFor(entries, m);
       target.paid = round2(Number(target.paid || 0) + allocRent);
       target.status = target.paid <= 0           ? "unpaid"
-                    : target.paid >= target.rent ? "paid"
+                    : target.paid >= rentDueOf(target) ? "paid"
                     : "partial";
       await dbUpsertRent(ctx.month, ctx.year, ctx.key, entries);
     }

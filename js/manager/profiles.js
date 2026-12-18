@@ -118,7 +118,7 @@ function getMemberStats(member,meals,bazar,rent,utility=[],filteredUtility=null)
     const k=r.date.slice(0,7); em(k); byM[k].meals+=v;
   });
   bazar.forEach(r=>{ const v=Number(r.bazar[member.name]||0); tb+=v; const k=r.date.slice(0,7); em(k); byM[k].bazar+=v; });
-  rent.forEach(r=>{ const e=rentEntryFor(r.entries, member); if(e){ rd+=Number(e.rent||0); rp+=Number(e.paid||0); em(r.month_key); byM[r.month_key].rentPaid+=Number(e.paid||0); } });
+  rent.forEach(r=>{ const e=rentEntryFor(r.entries, member); if(e){ rd+=rentDueOf(e); rp+=Number(e.paid||0); em(r.month_key); byM[r.month_key].rentPaid+=Number(e.paid||0); } });
   // utility = full allU (for postpaid prev-month lookup)
   // filteredUtility = period-scoped subset (for ud/up stat totals)
   // If filteredUtility not provided, fall back to utility (all-time view)

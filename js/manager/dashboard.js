@@ -42,7 +42,7 @@ async function renderDashboard(el) {
   const mealRate = totalMeals > 0 ? round2(totalBazar / totalMeals) : 0;
   const prevMealRate = prevTotalMeals > 0 ? round2(prevTotalBazar / prevTotalMeals) : 0;
 
-  const totalRentDue  = rentRec?.entries?.reduce((s, e) => s + Number(e.rent || 0), 0) || 0;
+  const totalRentDue  = rentRec?.entries?.reduce((s, e) => s + rentDueOf(e), 0) || 0;
   const totalRentPaid = rentRec?.entries?.reduce((s, e) => s + Number(e.paid || 0), 0) || 0;
   const rentPaidCount = rentRec?.entries?.filter(e => e.status === "paid").length || 0;
   const rentPartCount = rentRec?.entries?.filter(e => e.status === "partial").length || 0;
@@ -281,7 +281,7 @@ async function renderDashboard(el) {
               <td><div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${escapeHtml(m.name)}</div></td>
               <td><div class="dk-meals"><div class="dk-bar"><i style="width:${Math.round((v / maxMemMeals) * 100)}%;background:var(--c-meal)"></i></div><b>${v}</b></div></td>
               <td style="text-align:right;color:${bz > 0 ? "var(--green)" : "var(--text3)"};font-weight:600">${bz > 0 ? fmtTk(bz) : "—"}</td>
-              <td>${re ? statusBadge(re.status, `${fmtTk(Number(re.paid || 0))}/${fmtTk(Number(re.rent || 0))}`) : `<span style="color:var(--text3)">—</span>`}</td>
+              <td>${re ? statusBadge(re.status, `${fmtTk(Number(re.paid || 0))}/${fmtTk(rentDueOf(re))}`) : `<span style="color:var(--text3)">—</span>`}</td>
               <td>${totalUtil > 0 ? statusBadge(up?.status, up?.paid ? fmtTk(Number(up.paid)) : "") : `<span style="color:var(--text3)">—</span>`}</td>
             </tr>`;
           }).join("")}

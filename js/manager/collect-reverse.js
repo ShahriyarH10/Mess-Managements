@@ -220,7 +220,7 @@ async function doReverseCollection(id, memberId) {
       const t = rentEntryFor(entries, m);
       if (t) {
         t.paid = round2(Number(t.paid || 0) - allocRent);
-        t.status = t.paid <= 0 ? "unpaid" : t.paid >= Number(t.rent || 0) ? "paid" : "partial";
+        t.status = t.paid <= 0 ? "unpaid" : t.paid >= rentDueOf(t) ? "paid" : "partial";
         await dbUpsertRent(ctx.month, ctx.year, ctx.key, entries);
       }
     }
@@ -401,7 +401,7 @@ async function _doRemoveDuplicate({ m, a, b, takeBack, unsure }) {
       const t = rentEntryFor(entries, m);
       if (t) {
         t.paid = round2(Number(t.paid || 0) - tb("allocRent"));
-        t.status = t.paid <= 0 ? "unpaid" : t.paid >= Number(t.rent || 0) ? "paid" : "partial";
+        t.status = t.paid <= 0 ? "unpaid" : t.paid >= rentDueOf(t) ? "paid" : "partial";
         await dbUpsertRent(b.month, b.year, b.month_key, entries);
       }
     }
