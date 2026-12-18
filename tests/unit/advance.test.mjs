@@ -94,3 +94,8 @@ test("moving house: each advance covers that member's rent", () => {
   const entries = members.map(m => ({ member_id: m.id, rent: 4000, paid: 0 }));
   assert.deepEqual(Array.from(flows.get("planMove")(members, entries), r => r.pays), [0, 1000, 4000]);
 });
+
+test("typing a paid amount on Room Rent does not throw", () => {
+  const page = loadHelpers(["js/manager/utility.js"]);
+  assert.doesNotThrow(() => page.get("updRentAutoStatus")("a"));
+});

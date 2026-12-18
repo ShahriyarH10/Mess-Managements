@@ -62,6 +62,7 @@ async function loadRentMonth() {
       <input type="text" class="input input-sm ut-note" id="rn-${m.id}" placeholder="Note" value="${escapeHtml(notes)}"/>
     </div>`;
   }).join("");
+  const covered=document.getElementById("rent-advance"); if(covered) covered.innerHTML=advanceCoverList(rec?.entries);
   updRentSum();
 }
 
@@ -90,7 +91,6 @@ function updRentAutoStatus(memberId) {
   else if (paid >= due) statSel.value = "paid";
   else                  statSel.value = "partial";
   rentStatusChanged(memberId);
-  const covered=document.getElementById("rent-advance"); if(covered) covered.innerHTML=advanceCoverList(rec?.entries);
   updRentSum();
 }
 
