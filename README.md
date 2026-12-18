@@ -316,27 +316,75 @@ sequenceDiagram
 
 ## 🚀 Quick Setup
 
-### Step 1 — Supabase project
+This sets up a **new** Supabase project. Do the steps in order.
+
+### Step 1 — Create the project and point the code at it
 
 1. Go to [supabase.com](https://supabase.com) and create a free project
-2. Open **SQL Editor** → paste and run `database.sql`
-3. For v7 features (attendance, broadcasts, mess rules, audit log) also run `supabase/migration-v7-features.sql`
-   — and `supabase/member-payments.sql` for **Give Payment** (member payment requests the manager confirms; the mobile app shares this table, so skip it if you already ran it)
-   — then `supabase/receipts.sql` for **receipts**: stores the manager's Collect Payment receipts too and records who generated each one (powers **My Receipts** and receipt links)
-   — and `supabase/member-photos.sql` for **member profile photos** (adds `members.photo`; the app stores a small compressed image there)
-   — and `supabase/member-unique-names.sql` so the database refuses **duplicate member names/usernames** (case- and space-insensitive; stops and lists any existing duplicates to rename first)
-4. Go to **Project Settings → API** and copy your **Project URL** and **Anon/Public key**
+2. From **Project Settings → API**, copy the **Project URL** and **publishable (anon) key**
+3. Set them in `js/core/config.js`:
 
-### Step 2 — Configure
+   ```js
+   const SUPABASE_URL = "https://your-project.supabase.co";
+   const SUPABASE_KEY = "your-publishable-key";
+   ```
 
-Open `js/core/config.js` and update:
+4. Replace the old project address everywhere else it appears, or the browser blocks every request and push notifications go to the wrong project:
+   - `index.html`, `_headers`, `vercel.json` (the Content-Security-Policy, both `https://` and `wss://`)
+   - `supabase/push-notifications.sql`, `supabase/security-hardening.sql` (the `send-push` URL)
 
-```js
-const SUPABASE_URL = "https://your-project.supabase.co";
-const SUPABASE_KEY = "your-anon-public-key";
+### Step 2 — Run the SQL files
+
+In **SQL Editor**, run each file once, top to bottom. The order matters. For push notifications, first turn on the `pg_net` extension (Database → Extensions).
+
+| # | File | What it adds |
+|---|---|---|
+| 1 | `database.sql` | Core tables |
+| 2 | `supabase/migration-v7-features.sql` | Audit log, day-offs, mess rules, broadcasts |
+| 3 | `supabase/member-payments.sql` | **Give Payment** requests (the mobile app shares this table) |
+| 4 | `supabase/receipts.sql` | **Receipts** and **My Receipts** |
+| 5 | `supabase/member-photos.sql` | Profile photos |
+| 6 | `supabase/member-unique-names.sql` | No duplicate member names or usernames |
+| 7 | `supabase/mess-name-check.sql` | Mess name and address must be plain text |
+| 8 | `supabase/member-id-keys.sql` | Records keyed by member id; removing a member archives them |
+| 9 | `supabase/push-notifications.sql` | Device tokens and the push trigger |
+| 10 | `supabase/auth-attempts.sql` | Sign-in rate limiting |
+| 11 | `supabase/receipt-scans.sql` | Daily limits for receipt scanning |
+| 12 | `supabase/receipt-training.sql` | Opt-in receipt photos for training |
+| 13 | `supabase/security-lockdown.sql` | Per-mess access rules; removes all anonymous access |
+| 14 | `supabase/security-hardening.sql` | Revocable sessions; members change only their own entries |
+| 15 | `supabase/session-revocation.sql` | Sign out ends the session on the server |
+| 16 | `supabase/refresh-tokens.sql` | Refresh tokens (**sign-in fails without this**) |
+| 17 | `supabase/member-entry-limits.sql` | Limits on members' own entries, audited by the database |
+| 18 | `supabase/payment-notification-guards.sql` | Members can't forge receipts or notifications |
+| 19 | `supabase/member-advance.sql` | House advance |
+| 20 | `supabase/privilege-cleanup.sql` | Removes unneeded browser privileges (always last) |
+
+> **Already locked down?** Don't re-run a file from 1–12 on its own: several of them recreate the open `allow_anon_all` policies. If you must, re-run 13–20 right after it.
+
+Not needed on a new project: `member-meal-defaults.sql` (already in `database.sql`), `legacy-password-reset.sql` (only for old unsalted passwords) and `rls-policies.sql` (superseded, don't run).
+
+### Step 3 — Deploy the Edge Functions and set their secrets
+
+```bash
+supabase functions deploy mm-auth      --no-verify-jwt
+supabase functions deploy send-push    --no-verify-jwt
+supabase functions deploy scan-receipt --no-verify-jwt   # only for receipt scanning
 ```
 
-### Step 3 — Deploy
+| Secret (Dashboard → Edge Functions → Secrets) | Value |
+|---|---|
+| `MM_JWT_SECRET` | The project's **Legacy JWT secret** (Settings → API → JWT Settings). Copy it, don't change it |
+| `PUSH_HOOK_SECRET` | A long random value, e.g. from `openssl rand -hex 32` |
+| `ANTHROPIC_API_KEY` | Only for receipt scanning |
+
+Then give the database the same push secret, in **SQL Editor**:
+
+```sql
+select vault.create_secret('<the PUSH_HOOK_SECRET value>', 'push_hook_secret');
+```
+
+### Step 4 — Deploy the site
 
 Pure static site — no build step needed. Upload the folder to any static host:
 
@@ -610,6 +658,8 @@ To remove someone's shared photos, see the bottom of `supabase/receipt-training.
 
 ## 🛡️ Security (Path C)
 
+A new project set up with [Quick Setup](#-quick-setup) already has all of this. This section is for moving an existing database off the open policies.
+
 Until these steps are done, the live database uses the open bootstrap policies (`allow_anon_all`): anyone holding the publishable key — it ships in the JavaScript — can read every table, **including members' password hashes**, and change any data. Do these steps in order.
 
 ### Step 1 — Deploy the sign-in function
@@ -649,6 +699,8 @@ Run `supabase/security-lockdown.sql` in the SQL Editor. It:
 - hides `members.password` from browsers;
 - enforces manager-only actions (members, rules, fund, month close, notices) in the database;
 - blocks changes to a closed month for everyone but the manager.
+
+Then run files 14–20 from the [Quick Setup](#-quick-setup) list.
 
 Everyone has to sign in once more afterwards. (`supabase/rls-policies.sql` is the old, incomplete version — don't run it.)
 

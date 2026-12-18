@@ -101,6 +101,34 @@ function buildMessage(table: string, r: Row): { title: string; body: string } {
   }
 }
 
+/* ── recipients ── */
+// Pure (tests/unit/send-push.test.mjs runs this block on its own).
+interface Member {
+  id: string;
+  name: string;
+  role: string;
+  left_at?: string | null;
+}
+
+// left_at is the member's last day, Bangladesh time (same rule as mm-auth's hasLeft).
+// A removed member keeps their push_tokens row, so they have to be skipped here.
+function pickRecipients(members: Member[], record: Row, now: number = Date.now()): string[] {
+  const today = new Date(now + 6 * 3600_000).toISOString().slice(0, 10);
+  const authorId = record.from_id ?? null;
+  const authorName = record.author ?? record.from_name ?? null;
+  // Payment flow messages are targeted: requests go to managers only; a
+  // confirm/reject goes to the one member it is about.
+  const toMemberId = (record.data?.to_member_id as string | undefined) ?? null;
+  const managersOnly = record.type === "payment_request";
+  return members
+    .filter((m) => !m.left_at || String(m.left_at).slice(0, 10) > today)
+    .filter((m) => m.id !== authorId && (!authorName || m.name !== authorName))
+    .filter((m) => !toMemberId || m.id === toMemberId)
+    .filter((m) => !managersOnly || m.role === "manager" || m.role === "sub_manager")
+    .map((m) => m.id);
+}
+/* ── end recipients ── */
+
 // Only the database trigger (x-push-secret) or the service role may send pushes.
 // Fails closed: with PUSH_HOOK_SECRET unset, only the service-role key works.
 // (Any bearer used to pass, which let anyone push any text to any mess.)
@@ -143,22 +171,13 @@ Deno.serve(async (req) => {
 
   const sb = createClient(SUPABASE_URL, SERVICE_KEY);
 
-  const { data: members } = await sb
+  const { data: members, error: membersError } = await sb
     .from("members")
-    .select("id, name, role")
+    .select("id, name, role, left_at")
     .eq("mess_id", record.mess_id);
+  if (membersError) console.error("send-push: members", membersError.message);
 
-  const authorId = record.from_id ?? null;
-  const authorName = record.author ?? record.from_name ?? null;
-  // Payment flow messages are targeted: requests go to managers only; a
-  // confirm/reject goes to the one member it is about.
-  const toMemberId = (record.data?.to_member_id as string | undefined) ?? null;
-  const managersOnly = record.type === "payment_request";
-  const recipientIds = (members ?? [])
-    .filter((m) => m.id !== authorId && (!authorName || m.name !== authorName))
-    .filter((m) => !toMemberId || m.id === toMemberId)
-    .filter((m) => !managersOnly || m.role === "manager" || m.role === "sub_manager")
-    .map((m) => m.id);
+  const recipientIds = pickRecipients(members ?? [], record);
   console.log("send-push: recipients", { members: members?.length ?? 0, recipients: recipientIds.length });
   if (recipientIds.length === 0) return json({ sent: 0, reason: "no recipients" });
 
