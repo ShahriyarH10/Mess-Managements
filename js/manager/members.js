@@ -20,6 +20,7 @@ function renderMembers(el) {
     <div id="mem-pane-members">
       <div class="info-banner"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>Members sign in with their username & password. ${ic("crown")} = current manager.</div>
       <div class="card"><div class="card-title">Members (${members.length})</div><div class="tbl-wrap" id="mem-table"></div></div>
+      <div id="mem-adv-returns"></div>
       <div id="mem-former"></div>
     </div>
     <!-- Roles tab -->
@@ -61,7 +62,7 @@ function renderMembers(el) {
     </div>
   </div>`;
 
-  renderMembersTable();
+  renderMembersTable(); if (typeof loadAdvanceReturns === "function") loadAdvanceReturns();
   _renderTransferList();
   renderRolesList();
 }
@@ -131,7 +132,7 @@ function renderMembersTable() {
       <td>${isMgr ? `<span class="badge badge-gold">${ic("crown")} Manager</span>` : m.role === 'sub_manager' ? `<span class="badge badge-blue">${ic("zap")} Sub</span>` : `<span class="badge">Member</span>`}</td>
       <td>${m.room || "—"}</td>
       <td style="color:var(--text2)">${m.phone || "—"}</td>
-      <td>${Number(m.advance) ? fmtTk(Number(m.advance)) : "—"}</td>
+      <td>${Number(m.advance) ? `${fmtTk(Number(m.advance))} <button class="btn btn-ghost btn-sm" data-mid="${m.id}" data-on-click="openReturnAdvance(this.dataset.mid)" title="Record advance handed back">${ic("undo")} Return</button>` : "—"}</td>
       <td><div style="display:flex;gap:4px">
         <button class="btn btn-ghost btn-sm" data-on-click="openEditMemberModal('${m.id}')">Edit</button>
         <button class="btn btn-ghost btn-sm" data-mid="${m.id}" data-on-click="openManagerResetPasswordModal(this.dataset.mid)" title="Reset password">${ic("key")}</button>

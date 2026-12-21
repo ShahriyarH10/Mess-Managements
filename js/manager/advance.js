@@ -279,15 +279,61 @@ async function _saveMove(key) {
   } catch (e) { toast("Not finished: " + e.message + " — run Move house again", "error"); }
 }
 
+function touchNewHouseKeep() {
+  const el = document.getElementById("nh-total");
+  if (el) el.dataset.touched = "1";
+  updateNewHouseSurplus();
+}
+
+/* The landlord keeps one total for the house. Each member's share of it follows their rent
+   (equal split while no rent is typed); paying above that share is the surplus to hand back. */
+function _newHouseFigures() {
+  const num = id => { const v = parseFloat(document.getElementById(id)?.value); return Number.isFinite(v) ? v : null; };
+  const rents = members.map(m => num("nh-rent-" + m.id));
+  const rentSum = round2(rents.reduce((t, r) => t + (r || 0), 0));
+  const totalEl = document.getElementById("nh-total");
+  if (totalEl && !totalEl.dataset.touched) totalEl.value = rentSum > 0 ? rentSum : "";
+  const total = num("nh-total");
+  const rows = members.map((m, i) => {
+    const paid = num("nh-paid-" + m.id);
+    const share = total == null ? null : round2(rentSum > 0 ? total * (rents[i] || 0) / rentSum : total / members.length);
+    return { m, paid, share, keeps: paid == null || share == null ? null : round2(Math.min(paid, share)),
+             surplus: paid == null || share == null ? 0 : round2(Math.max(0, paid - share)) };
+  });
+  return { total, rows, paidSum: round2(rows.reduce((t, r) => t + (r.paid || 0), 0)) };
+}
+
+/* Live lines in the New house form: each member's extra, and the house against the landlord's total. */
+function updateNewHouseSurplus() {
+  const f = _newHouseFigures();
+  f.rows.forEach(r => {
+    const out = document.getElementById("nh-sur-" + r.m.id);
+    if (!out) return;
+    out.textContent = r.surplus > 0 ? `Share ${fmtTk(r.share)}. Extra ${fmtTk(r.surplus)} to hand back` : (r.share != null && r.paid != null ? `Share ${fmtTk(r.share)}` : "");
+    out.style.color = r.surplus > 0 ? "var(--green)" : "";
+  });
+  const sum = document.getElementById("nh-house");
+  if (sum) {
+    const short = f.total != null && f.paidSum > 0 && f.paidSum < f.total;
+    sum.textContent = f.total == null ? "" : `Members paid ${fmtTk(f.paidSum)} · landlord keeps ${fmtTk(f.total)}` + (short ? ` · ${fmtTk(round2(f.total - f.paidSum))} still to collect` : "");
+    sum.style.color = short ? "var(--red)" : "";
+  }
+}
+
 function openNewHouse(lastKey) {
   const [y, m] = lastKey.split("-").map(Number);
   const key = monthKey(m === 12 ? y + 1 : y, m % 12);
   document.getElementById("modal-content").innerHTML = `
     <div class="modal-title">New house</div>
     <div class="modal-sub">Rent from ${monthLabelFromKey(key)} and the advance each person paid. A blank box changes nothing.</div>
-    ${members.map(x => `<div class="grid-2">
-      <div class="field"><label>${escapeHtml(x.name)} — rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0"/></div>
-      <div class="field"><label>Advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0"/></div>
+    <div class="field"><label>Landlord keeps (house total)</label><input type="number" class="input" id="nh-total" min="0" data-on-input="touchNewHouseKeep()"/></div>
+    <div id="nh-house" style="font-size:12px;min-height:16px;margin-bottom:10px"></div>
+    ${members.map(x => `<div style="margin-bottom:10px">
+      <div class="grid-2">
+        <div class="field"><label>${escapeHtml(x.name)} — rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" data-on-input="updateNewHouseSurplus()"/></div>
+        <div class="field"><label>Paid by member</label><input type="number" class="input" id="nh-paid-${x.id}" min="0" data-on-input="updateNewHouseSurplus()"/></div>
+      </div>
+      <div id="nh-sur-${x.id}" style="font-size:12px;min-height:16px"></div>
     </div>`).join("")}
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Later</button>
@@ -299,21 +345,241 @@ function openNewHouse(lastKey) {
 async function saveNewHouse(key) {
   if (!requireManager("saveNewHouse")) return;
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
+  const fig = _newHouseFigures();
+  if (fig.rows.some(r => r.paid != null) && fig.total == null) { toast("Enter what the landlord keeps for the house", "error"); return; }
+  const returned = [];
   try {
     const entries = await _rentEntries(key);
     for (const m of members) {
-      const rent = parseFloat(_val("nh-rent-" + m.id)), adv = parseFloat(_val("nh-adv-" + m.id));
+      const rent = parseFloat(_val("nh-rent-" + m.id));
+      const fr = fig.rows.find(r => r.m === m), paid = fr.paid, keep = fr.keeps;
       if (rent >= 0) {
         let e = rentEntryFor(entries, m);
         if (!e) { e = { member_id: m.id, name: m.name, paid: 0, status: "unpaid", notes: "" }; entries.push(e); }
         e.rent = round2(rent);
       }
-      if (adv >= 0) await dbSetAdvance(m.id, adv);
+      if (paid != null && paid >= 0 && keep != null) {
+        const keeps = round2(keep), surplus = round2(paid - keeps);
+        const changed = round2(Number(m.advance || 0)) !== keeps;   // a retry never logs the same return twice
+        await dbSetAdvance(m.id, keeps);
+        if (surplus > 0 && changed) {
+          const d = { kind: "advance_return", name: _decodeName(m.name), amt: surplus, before: round2(paid), after: keeps, note: "New house surplus", at: new Date().toISOString() };
+          await logAudit("update", "member", m.name,
+            `Advance returned to ${auditName(m.name)}: ${auditTk(surplus)} (new house, paid ${auditTk(paid)}, share of landlord total ${auditTk(keeps)})`, d);
+          returned.push({ ...d, at: new Date(d.at) });
+        }
+      }
     }
     await _saveEntries(key, entries);
     await logAudit("update", "rent", key, `New house: rent and advances saved from ${monthLabelFromKey(key)}`);
     await _reloadMembers();
     closeModal(); toast("Saved", "success");
     loadRentMonth(); loadRentHistory();
+    if (returned.length === 1) showAdvanceReceipt(returned[0]);
+    else if (returned.length) { loadAdvanceReturns(); toast(`${returned.length} advance surplus returns recorded. Open each under Members → Advance returns`, "success"); }
   } catch (e) { toast("Error: " + e.message, "error"); }
+}
+
+
+/* ── Hand back part of a member's advance (surplus, or an overpaid deposit) ── */
+function openReturnAdvance(memberId) {
+  if (!requireManager("openReturnAdvance")) return;
+  const m = members.find(x => String(x.id) === String(memberId));
+  const adv = round2(Number(m?.advance || 0));
+  if (!m || adv <= 0) { toast("This member has no advance saved", "error"); return; }
+  document.getElementById("modal-content").innerHTML = `
+    <div class="modal-title">Return advance</div>
+    <div class="modal-sub">${escapeHtml(_decodeName(m.name))} has ${fmtTk(adv)} saved as advance. Enter the cash you hand back; the saved advance goes down by that amount.</div>
+    <div class="field"><label>Amount handed back</label><input type="number" class="input" id="ra-amt" min="0" max="${adv}" step="1" value="${adv}"/></div>
+    <div class="field"><label>Note (optional)</label><input type="text" class="input" id="ra-note" placeholder="e.g. extra over the landlord's advance"/></div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button>
+      <button class="btn btn-primary" data-mid="${escapeHtml(String(m.id))}" data-on-click="saveReturnAdvance(this.dataset.mid)">${ic("check")} Record return</button>
+    </div>`;
+  openModal();
+}
+
+async function saveReturnAdvance(memberId) {
+  if (!requireManager("saveReturnAdvance")) return;
+  const m = members.find(x => String(x.id) === String(memberId));
+  const amt = round2(parseFloat(document.getElementById("ra-amt")?.value) || 0);
+  const note = cleanText(document.getElementById("ra-note")?.value || "");
+  const before = round2(Number(m?.advance || 0));
+  if (!m) return;
+  if (amt <= 0) { toast("Enter an amount above 0", "error"); return; }
+  if (amt > before) { toast(`Can't return more than the ${fmtTk(before)} saved`, "error"); return; }
+  await runOnce("retadv-" + m.id, null, async () => {
+    try {
+      await dbSetAdvance(m.id, round2(before - amt));
+      await logAudit("update", "member", m.name,
+        `Advance returned to ${auditName(m.name)}: ${auditTk(amt)} (advance ${auditTk(before)} → ${auditTk(before - amt)})${note ? " — " + note : ""}`,
+        { kind: "advance_return", name: _decodeName(m.name), amt, before, after: round2(before - amt), note, at: new Date().toISOString() });
+      await _reloadMembers();
+      renderMembersTable(); loadAdvanceReturns();
+      showAdvanceReceipt({ name: _decodeName(m.name), amt, before, after: round2(before - amt), note, at: new Date() });
+    } catch (e) { toast("Error: " + e.message, "error"); }
+  });
+}
+
+
+/* ── Advance return receipt ── */
+function _advReceiptNo(d) {
+  const t = d.at, z = n => String(n).padStart(2, "0");
+  return `ADV-${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}`;
+}
+function _advReceiptRows(d) {
+  const when = d.at.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+  return [
+    ["Receipt", _advReceiptNo(d)], ["Mess", currentMess?.name || "Mess"], ["Member", d.name], ["Date", when],
+    ["Advance before", fmtTk(d.before)], ["Handed back", fmtTk(d.amt)], ["Advance remaining", fmtTk(d.after)],
+    ...(d.note ? [["Note", d.note]] : []),
+  ];
+}
+
+function showAdvanceReceipt(d) {
+  window._lastAdvReceipt = d;
+  window._lastAdvReceiptText = "ADVANCE RETURN RECEIPT\n─────────────────────\n" + _advReceiptRows(d).map(([k, v]) => `${k}: ${v}`).join("\n");
+  const messName = currentMess?.name || "Mess";
+  const when = d.at.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+  const mem = members.find(x => _decodeName(x.name) === d.name);
+  const phoneRaw = String(mem?.phone || "").replace(/[^\d]/g, "");
+  const phone = phoneRaw.length === 11 && phoneRaw.startsWith("0") ? "880" + phoneRaw.slice(1) : phoneRaw;
+  const waUrl = `https://wa.me/${phone || ""}?text=${encodeURIComponent(window._lastAdvReceiptText)}`;
+  const row = (icon, label, sub, val, color) => `<div class="adv-row"><div class="adv-row-left"><span class="adv-row-ico">${ic(icon)}</span><div><div class="adv-row-lbl">${label}</div><div class="adv-row-sub">${sub}</div></div></div><span class="adv-row-val" style="color:${color}">${fmtTk(val)}</span></div>`;
+  document.getElementById("modal-content").innerHTML = `
+  <style>
+    #adv-modal{font-family:var(--font);max-width:420px;margin:0 auto;}
+    .adv-head{text-align:center;padding:4px 0 16px;border-bottom:2px dashed var(--border2);margin-bottom:16px;}
+    .adv-head-icon{font-size:30px;line-height:1;margin-bottom:6px;}
+    .adv-head-name{font-family:var(--font-serif);font-size:21px;font-weight:700;color:var(--text);}
+    .adv-head-sub{font-size:10px;color:var(--text3);letter-spacing:.8px;text-transform:uppercase;margin-top:3px;}
+    .adv-badge{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:var(--green-bg);color:var(--green);border:1px solid rgba(76,175,130,.3);}
+    .adv-meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;background:var(--bg3);border-radius:8px;padding:10px 14px;margin-bottom:14px;}
+    .adv-ml{display:flex;flex-direction:column;gap:1px;}
+    .adv-ml span:first-child{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--text3);}
+    .adv-ml span:last-child{font-size:12px;font-weight:600;color:var(--text);}
+    .adv-hero{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--green-bg);border:2px solid var(--green);border-radius:10px;margin-bottom:14px;}
+    .adv-hero-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--green);}
+    .adv-hero-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+    .adv-hero-amt{font-size:26px;font-weight:800;color:var(--green);}
+    .adv-sec{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--text3);display:flex;align-items:center;gap:8px;margin:14px 0 7px;}
+    .adv-sec::after{content:'';flex:1;height:1px;background:var(--border2);}
+    .adv-row{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;background:var(--bg3);border-radius:7px;margin-bottom:6px;}
+    .adv-row-left{display:flex;align-items:center;gap:10px;}
+    .adv-row-ico{font-size:18px;line-height:1;}
+    .adv-row-lbl{font-size:13px;font-weight:600;color:var(--text);}
+    .adv-row-sub{font-size:10px;color:var(--text3);margin-top:1px;}
+    .adv-row-val{font-size:15px;font-weight:800;}
+    .adv-note{font-size:12px;color:var(--text2);padding:8px 13px;background:var(--bg3);border-radius:7px;margin-top:6px;}
+    .adv-foot{text-align:center;padding:12px 0 2px;border-top:2px dashed var(--border2);margin-top:14px;font-size:10px;color:var(--text3);letter-spacing:.4px;}
+    .adv-btns{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px;}
+    .adv-btns .btn{flex:1;min-width:90px;justify-content:center;}
+  </style>
+  <div id="adv-modal">
+    <div class="adv-head">
+      <div class="adv-head-icon">${ic("cash")}</div>
+      <div class="adv-head-name">${escapeHtml(messName)}</div>
+      <div class="adv-head-sub">Advance Return Receipt</div>
+      <span class="adv-badge">${ic("check")} Returned</span>
+    </div>
+    <div class="adv-meta">
+      <div class="adv-ml"><span>Receipt No.</span><span style="font-family:monospace;font-size:11px">${escapeHtml(_advReceiptNo(d))}</span></div>
+      <div class="adv-ml"><span>Date &amp; Time</span><span style="font-size:11px">${escapeHtml(when)}</span></div>
+      <div class="adv-ml" style="margin-top:5px"><span>Member</span><span>${escapeHtml(d.name)}</span></div>
+    </div>
+    <div class="adv-hero">
+      <div><div class="adv-hero-lbl">Advance Handed Back</div><div class="adv-hero-sub">Cash returned to the member</div></div>
+      <div class="adv-hero-amt">${fmtTk(d.amt)}</div>
+    </div>
+    <div class="adv-sec">Breakdown</div>
+    ${row("wallet", "Advance before", "Held before this return", d.before, "var(--text)")}
+    ${row("cash", "Handed back", `Given to ${escapeHtml(d.name)}`, d.amt, "var(--green)")}
+    ${row("home", "Advance remaining", "Still held for the member", d.after, "var(--blue)")}
+    ${d.note ? `<div class="adv-note">${ic("lightbulb")} ${escapeHtml(d.note)}</div>` : ""}
+    <div class="adv-foot">— Generated by ${escapeHtml(messName)} Manager —</div>
+    <div class="adv-btns">
+      <button class="btn btn-primary btn-sm" data-on-click="copyAdvanceReceipt(this)">${ic("clipboard")} Copy</button>
+      <a class="btn btn-sm" href="${waUrl}" target="_blank" rel="noopener" style="background:#25D366;border:1px solid #1fb759;color:#fff;display:flex;align-items:center;justify-content:center;gap:4px;text-decoration:none;border-radius:var(--radius-sm)">${ic("message")} WhatsApp</a>
+      <button class="btn btn-ghost btn-sm" data-on-click="printAdvanceReceipt()">${ic("print")} Print</button>
+      <button class="btn btn-ghost btn-sm" data-on-click="closeModal()" style="margin-left:auto">${ic("x")} Close</button>
+    </div>
+  </div>`;
+  document.querySelector(".modal")?.classList.remove("modal-wide");
+  openModal();
+}
+
+async function copyAdvanceReceipt(btn) {
+  const text = window._lastAdvReceiptText || "";
+  try { await navigator.clipboard.writeText(text); toast("Receipt copied", "success"); }
+  catch (_) {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Receipt copied", "success"); } catch (e) { toast("Copy failed", "error"); }
+    ta.remove();
+  }
+}
+
+function printAdvanceReceipt() {
+  const d = window._lastAdvReceipt;
+  if (!d) { toast("No receipt data", "error"); return; }
+  document.getElementById("_adv-print-frame")?.remove();
+  const frame = document.createElement("iframe");
+  frame.id = "_adv-print-frame";
+  frame.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:0;height:0;border:none;";
+  document.body.appendChild(frame);
+  const w = frame.contentWindow;
+  const messName = currentMess?.name || "Mess";
+  const when = d.at.toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+  const tk = v => "৳" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const row = (label, sub, val, color) => `<div class="row"><div><div class="lbl">${label}</div><div class="sub">${sub}</div></div><span class="val" style="color:${color}">${tk(val)}</span></div>`;
+  w.document.open();
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Advance Return Receipt — ${escapeHtml(d.name)}</title>
+  <style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Segoe UI',Arial,sans-serif;background:#fff;color:#222;padding:28px 24px;max-width:440px;margin:0 auto;}
+  .head{text-align:center;padding-bottom:16px;border-bottom:2px dashed #ccc;margin-bottom:16px;}.name{font-size:22px;font-weight:700;}.hsub{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.8px;margin-top:3px;}
+  .badge{display:inline-block;margin-top:8px;padding:3px 12px;border-radius:20px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:#e8f8f0;color:#27ae60;border:1px solid #b2dfce;}
+  .meta{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;background:#f7f7f7;border-radius:8px;padding:10px 14px;margin-bottom:14px;border:1px solid #eee;}.ml{display:flex;flex-direction:column;gap:1px;}.ml-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:#999;}.ml-val{font-size:12px;font-weight:600;}
+  .hero{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#e8f8f0;border:2px solid #27ae60;border-radius:10px;margin-bottom:14px;}.hero-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:#27ae60;}.hero-sub{font-size:11px;color:#999;margin-top:2px;}.hero-amt{font-size:26px;font-weight:800;color:#27ae60;}
+  .sec{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:#aaa;display:flex;align-items:center;gap:8px;margin:14px 0 7px;}.sec::after{content:'';flex:1;height:1px;background:#ddd;}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;background:#f7f7f7;border-radius:7px;margin-bottom:6px;}.lbl{font-size:13px;font-weight:600;}.sub{font-size:10px;color:#888;margin-top:1px;}.val{font-size:15px;font-weight:800;}
+  .note{font-size:12px;color:#555;padding:8px 13px;background:#f7f7f7;border-radius:7px;margin-top:6px;}
+  .foot{text-align:center;padding:12px 0 2px;border-top:2px dashed #ccc;margin-top:16px;font-size:10px;color:#aaa;letter-spacing:.4px;}
+  @media print{body{padding:16px 14px;}@page{margin:10mm;size:A5;}}</style></head><body>
+  <div class="head"><div class="name">${escapeHtml(messName)}</div><div class="hsub">Advance Return Receipt</div><span class="badge">Returned</span></div>
+  <div class="meta">
+    <div class="ml"><span class="ml-lbl">Receipt No.</span><span class="ml-val" style="font-family:monospace;font-size:11px">${escapeHtml(_advReceiptNo(d))}</span></div>
+    <div class="ml"><span class="ml-lbl">Date &amp; Time</span><span class="ml-val" style="font-size:11px">${escapeHtml(when)}</span></div>
+    <div class="ml" style="margin-top:5px"><span class="ml-lbl">Member</span><span class="ml-val">${escapeHtml(d.name)}</span></div>
+  </div>
+  <div class="hero"><div><div class="hero-lbl">Advance Handed Back</div><div class="hero-sub">Cash returned to the member</div></div><div class="hero-amt">${tk(d.amt)}</div></div>
+  <div class="sec">Breakdown</div>
+  ${row("Advance before", "Held before this return", d.before, "#222")}
+  ${row("Handed back", `Given to ${escapeHtml(d.name)}`, d.amt, "#27ae60")}
+  ${row("Advance remaining", "Still held for the member", d.after, "#2980b9")}
+  ${d.note ? `<div class="note">${escapeHtml(d.note)}</div>` : ""}
+  <div class="foot">— Generated by ${escapeHtml(messName)} Manager —</div></body></html>`);
+  w.document.close();
+  frame.onload = () => setTimeout(() => { w.focus(); w.print(); }, 250);
+}
+
+/* ── Past advance returns: stored in the audit log's details, reopen any receipt ── */
+async function loadAdvanceReturns() {
+  const wrap = document.getElementById("mem-adv-returns");
+  if (!wrap) return;
+  try {
+    const { data } = await getClient().from("audit_log").select("*")
+      .eq("mess_id", messId()).eq("entity", "member")
+      .order("created_at", { ascending: false }).limit(300);
+    const list = (data || []).map(r => r.details).filter(d => d && d.kind === "advance_return").slice(0, 30);
+    window._advReturns = list;
+    if (!list.length) { wrap.innerHTML = ""; return; }
+    wrap.innerHTML = `<div class="card" style="margin-top:14px"><div class="card-title">Advance returns</div>
+      ${list.map((d, i) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--border);font-size:13px">
+        <span><b>${escapeHtml(d.name)}</b> · ${escapeHtml(fmtTk(d.amt))} <span style="color:var(--text3)">· ${escapeHtml(new Date(d.at).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }))}</span></span>
+        <button class="btn btn-ghost btn-sm" data-idx="${i}" data-on-click="openAdvanceReceipt(this.dataset.idx)">${ic("receipt")} Receipt</button></div>`).join("")}</div>`;
+  } catch (_) { wrap.innerHTML = ""; }
+}
+
+function openAdvanceReceipt(idx) {
+  const d = (window._advReturns || [])[Number(idx)];
+  if (d) showAdvanceReceipt({ ...d, at: new Date(d.at) });
 }
