@@ -226,6 +226,23 @@ async function openMyMealMonth(key) {
   await openMemberMealMonth(member.name, key);
 }
 
+async function refreshMyMealsInPlace() {
+  const cur = document.getElementById("my-meal-date")?.value;
+  const host = document.getElementById("my-meal-date")?.closest(".page-enter");
+  if (!host) return;
+  try {
+    const fresh = document.createElement("div");
+    await renderMyMeals(fresh);
+    if (!host.isConnected) return;
+    const y = document.getElementById("main-content")?.scrollTop || 0;
+    host.replaceChildren(...fresh.childNodes);
+    const d = document.getElementById("my-meal-date");
+    if (d && cur && d.value !== cur) { d.value = cur; await fillMyMealFromDate(); }
+    const mc = document.getElementById("main-content");
+    if (mc) mc.scrollTop = y;
+  } catch (_) { /* the save worked; a stale view is fixed on next visit */ }
+}
+
 async function saveMyMealEntry() {
   const date = document.getElementById("my-meal-date")?.value;
   const day = parseFloat(document.getElementById("my-meal-day")?.value || 0);
@@ -298,8 +315,8 @@ async function saveMyMealEntry() {
     );
 
     toast("Meal updated. Manager notified", "success");
-    // Small delay before re-render so Supabase write propagates
-    setTimeout(() => navigate("my-meals"), 350);
+    // Refresh the page's numbers, calendar and history in place: no skeleton, no scroll jump
+    await refreshMyMealsInPlace();
   } catch (e) {
     toast("Error: " + e.message, "error");
   }
