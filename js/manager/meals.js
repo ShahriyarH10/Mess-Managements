@@ -6,6 +6,7 @@
 ═══════════════════════════════════════════ */
 const mealDayVals={}, mealNightVals={};
 let _mealList=[], _bazarList=[]; // who the two entry grids show (membersOn the picked date)
+let _bazarDay="", _bazarLoaded={}; // the date the bazar grid was loaded for, and each member's saved amount then
 async function renderMeals(el) {
   // Render the shell with tabs — Entry tab shown by default
   el.innerHTML=`
@@ -295,7 +296,7 @@ async function delMeal(id) {
 /* ═══════════════════════════════════════════
    BAZAR ENTRY
 ═══════════════════════════════════════════ */
-function renderBazar(el) {
+async function renderBazar(el) {
   el.innerHTML=`<div class="topbar"><div><div class="page-title">Bazar Entry</div><div class="page-sub">Log what each member spent on bazar for a day</div></div></div>
   <div class="content dk">
     <div class="card ent-card">
@@ -318,40 +319,56 @@ function renderBazar(el) {
       <div class="card"><div class="dk-card-title"><span>Month history</span></div><div id="bazar-month-history"><div class="loading"><div class="spinner"></div>Loading…</div></div></div>
     </div>
   </div>`;
-  buildBazarGrid(); refreshBazarLists();
+  _bazarList=[]; _bazarLoaded={};
+  refreshBazarLists(); await loadBazarDate(true);
 }
+const _bazarBox = id => parseFloat(document.getElementById("bz-"+id)?.value||0)||0;
+/* rec: that day's saved bazar. An empty day keeps what was typed on another empty day
+   (picked the date last), but never the saved amounts of a different day. */
 function buildBazarGrid(rec) {
   const g=document.getElementById("bazar-grid"); if(!g) return;
-  const typed={}; _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) typed[m.id]=e.value; });
+  const keep={};
+  if(!rec && !Object.values(_bazarLoaded).some(v=>v>0)) _bazarList.forEach(m=>{ keep[m.id]=document.getElementById("bz-"+m.id)?.value||""; });
   _bazarList=membersOn(document.getElementById("bazar-date")?.value||today(), rec);
   g.innerHTML=_bazarList.map((m,i)=>{ const col=avatarCol(i); return `<div class="ent-cell">
     <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span><span class="ent-name">${escapeHtml(m.name)}</span></div>
     <div class="ml-amt ent-amt"><span>৳</span><input type="number" class="input" id="bz-${m.id}" min="0" placeholder="0" data-on-input="updBazarSum()"/></div>
   </div>`; }).join("");
-  _bazarList.forEach(m=>{ if(typed[m.id]) document.getElementById("bz-"+m.id).value=typed[m.id]; });
+  _bazarLoaded={};
+  _bazarList.forEach(m=>{
+    _bazarLoaded[m.id]=Number(rec?.[m.name]||0);
+    document.getElementById("bz-"+m.id).value=rec ? (rec[m.name]??0) : (keep[m.id]||"");
+  });
   updBazarSum();
 }
 function updBazarSum() { let b=0; _bazarList.forEach(m=>{ b+=parseFloat(document.getElementById("bz-"+m.id)?.value||0); }); const bt=document.getElementById("bazar-tot"); if(bt) bt.textContent=fmtTk(b); }
-async function loadBazarDate() {
+async function loadBazarDate(quiet) {
   const date=document.getElementById("bazar-date")?.value; if(!date) return;
-  const {data:rec}=await getClient().from("bazar").select("*").eq("mess_id",messId()).eq("date",date).maybeSingle();
-  buildBazarGrid(rec?.bazar);
-  if(rec){ _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=rec.bazar[m.name]??0; }); updBazarSum(); toast("Loaded"); }
+  _bazarDay="";
+  let rec;
+  try { rec=await mustRead(getClient().from("bazar").select("*").eq("mess_id",messId()).eq("date",date).maybeSingle()); }
+  catch(_) { toast("Couldn't load bazar for "+date+". Pick the date again before saving.","error"); return; }
+  if(document.getElementById("bazar-date")?.value!==date) return;   // another date was picked meanwhile
+  buildBazarGrid(rec?.bazar); _bazarDay=date;
+  if(rec && !quiet) toast("Loaded");
 }
 function clearBazar() { _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=""; }); updBazarSum(); }
 async function saveBazar() {
   if (!requireManager('saveBazar')) return;
   const date=document.getElementById("bazar-date")?.value; if(!date){ toast("Select a date"); return; }
+  if(_bazarDay!==date){ toast("This day's bazar isn't loaded yet. Pick the date again, then save.","error"); return; }
   const key = date.slice(0,7);
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   try{
     // start from what's stored so a former member's bazar spend for this day is kept
     const stored = await mustRead(getClient().from("bazar").select("bazar").eq("mess_id",messId()).eq("date",date).maybeSingle());
     const bazar = otherMembersEntries(stored?.bazar, _bazarList);
-    _bazarList.forEach(m=>{ bazar[m.name]=parseFloat(document.getElementById("bz-"+m.id)?.value||0); });
+    // an untouched box keeps what is stored now: a member may have added bazar since the page loaded
+    _bazarList.forEach(m=>{ const v=_bazarBox(m.id); bazar[m.name]= v===_bazarLoaded[m.id] ? Number(stored?.bazar?.[m.name]||0) : v; });
     await dbUpsertBazar(date,bazar);
     const diffs = auditDiffs(_bazarList.map(m => [auditName(m.name), auditTk(stored?.bazar?.[m.name]), auditTk(bazar[m.name])]));
     if (diffs.length) await logAudit(stored ? "update" : "create", "bazar", date, auditLine(`Bazar ${date}`, diffs), { changes: diffs });
+    if(document.getElementById("bazar-date")?.value===date) buildBazarGrid(bazar);
     toast("Bazar saved","success"); refreshBazarLists(); }catch(e){ toast("Error: "+e.message,"error"); }
 }
 async function refreshBazarLists() {
