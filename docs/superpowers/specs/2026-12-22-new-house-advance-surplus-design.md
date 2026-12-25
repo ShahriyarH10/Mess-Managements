@@ -1,5 +1,7 @@
 # New house: return the extra advance (short design)
 
+Status: replaced by 2026-12-25-simpler-advance-return-design.md
+
 ## Why
 In Move house → New house, a member may hand over more advance than the landlord keeps. Today the whole number is saved as their advance and the surplus sits there unnoticed. The extra belongs to the member and must be handed back, with a record.
 

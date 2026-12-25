@@ -279,45 +279,19 @@ async function _saveMove(key) {
   } catch (e) { toast("Not finished: " + e.message + " — run Move house again", "error"); }
 }
 
-function touchNewHouseKeep() {
-  const el = document.getElementById("nh-total");
-  if (el) el.dataset.touched = "1";
-  updateNewHouseSurplus();
+/* The amount typed in a box, or null when it is blank. */
+function _typedAmount(id) {
+  const v = parseFloat(_val(id));
+  return Number.isFinite(v) ? round2(v) : null;
 }
 
-/* The landlord keeps one total for the house. Each member's share of it follows their rent
-   (equal split while no rent is typed); paying above that share is the surplus to hand back. */
-function _newHouseFigures() {
-  const num = id => { const v = parseFloat(document.getElementById(id)?.value); return Number.isFinite(v) ? v : null; };
-  const rents = members.map(m => num("nh-rent-" + m.id));
-  const rentSum = round2(rents.reduce((t, r) => t + (r || 0), 0));
-  const totalEl = document.getElementById("nh-total");
-  if (totalEl && !totalEl.dataset.touched) totalEl.value = rentSum > 0 ? rentSum : "";
-  const total = num("nh-total");
-  const rows = members.map((m, i) => {
-    const paid = num("nh-paid-" + m.id);
-    const share = total == null ? null : round2(rentSum > 0 ? total * (rents[i] || 0) / rentSum : total / members.length);
-    return { m, paid, share, keeps: paid == null || share == null ? null : round2(Math.min(paid, share)),
-             surplus: paid == null || share == null ? 0 : round2(Math.max(0, paid - share)) };
+/* A reminder only: money handed back is recorded under Members → Return. */
+function updateNewHouseNotes() {
+  members.forEach(m => {
+    const out = document.getElementById("nh-note-" + m.id); if (!out) return;
+    const rent = _typedAmount("nh-rent-" + m.id), extra = round2((_typedAmount("nh-adv-" + m.id) || 0) - (rent || 0));
+    out.textContent = rent != null && extra > 0 ? `${fmtTk(extra)} more than rent` : "";
   });
-  return { total, rows, paidSum: round2(rows.reduce((t, r) => t + (r.paid || 0), 0)) };
-}
-
-/* Live lines in the New house form: each member's extra, and the house against the landlord's total. */
-function updateNewHouseSurplus() {
-  const f = _newHouseFigures();
-  f.rows.forEach(r => {
-    const out = document.getElementById("nh-sur-" + r.m.id);
-    if (!out) return;
-    out.textContent = r.surplus > 0 ? `Share ${fmtTk(r.share)}. Extra ${fmtTk(r.surplus)} to hand back` : (r.share != null && r.paid != null ? `Share ${fmtTk(r.share)}` : "");
-    out.style.color = r.surplus > 0 ? "var(--green)" : "";
-  });
-  const sum = document.getElementById("nh-house");
-  if (sum) {
-    const short = f.total != null && f.paidSum > 0 && f.paidSum < f.total;
-    sum.textContent = f.total == null ? "" : `Members paid ${fmtTk(f.paidSum)} · landlord keeps ${fmtTk(f.total)}` + (short ? ` · ${fmtTk(round2(f.total - f.paidSum))} still to collect` : "");
-    sum.style.color = short ? "var(--red)" : "";
-  }
 }
 
 function openNewHouse(lastKey) {
@@ -325,15 +299,13 @@ function openNewHouse(lastKey) {
   const key = monthKey(m === 12 ? y + 1 : y, m % 12);
   document.getElementById("modal-content").innerHTML = `
     <div class="modal-title">New house</div>
-    <div class="modal-sub">Rent from ${monthLabelFromKey(key)} and the advance each person paid. A blank box changes nothing.</div>
-    <div class="field"><label>Landlord keeps (house total)</label><input type="number" class="input" id="nh-total" min="0" data-on-input="touchNewHouseKeep()"/></div>
-    <div id="nh-house" style="font-size:12px;min-height:16px;margin-bottom:10px"></div>
+    <div class="modal-sub">Rent from ${monthLabelFromKey(key)} and the advance held for each person. A blank box changes nothing. To hand back extra advance, use Return on the Members page.</div>
     ${members.map(x => `<div style="margin-bottom:10px">
       <div class="grid-2">
-        <div class="field"><label>${escapeHtml(x.name)} — rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" data-on-input="updateNewHouseSurplus()"/></div>
-        <div class="field"><label>Paid by member</label><input type="number" class="input" id="nh-paid-${x.id}" min="0" data-on-input="updateNewHouseSurplus()"/></div>
+        <div class="field"><label>${escapeHtml(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" data-on-input="updateNewHouseNotes()"/></div>
+        <div class="field"><label>Advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0" value="${Number(x.advance || 0) || ""}" data-on-input="updateNewHouseNotes()"/></div>
       </div>
-      <div id="nh-sur-${x.id}" style="font-size:12px;min-height:16px"></div>
+      <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:var(--text2)"></div>
     </div>`).join("")}
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Later</button>
@@ -342,44 +314,33 @@ function openNewHouse(lastKey) {
   openModal();
 }
 
+/* Writes only the typed amounts, so saving the same form again is harmless. */
 async function saveNewHouse(key) {
   if (!requireManager("saveNewHouse")) return;
+  const rows = members.map(m => ({ m, rent: _typedAmount("nh-rent-" + m.id), advance: _typedAmount("nh-adv-" + m.id) }));
+  if (rows.some(r => r.rent < 0 || r.advance < 0)) { toast("Amounts can't be below 0", "error"); return; }
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
-  const fig = _newHouseFigures();
-  if (fig.rows.some(r => r.paid != null) && fig.total == null) { toast("Enter what the landlord keeps for the house", "error"); return; }
-  const returned = [];
   try {
-    const entries = await _rentEntries(key);
-    for (const m of members) {
-      const rent = parseFloat(_val("nh-rent-" + m.id));
-      const fr = fig.rows.find(r => r.m === m), paid = fr.paid, keep = fr.keeps;
-      if (rent >= 0) {
+    const entries = await _rentEntries(key), changes = [];
+    for (const { m, rent, advance } of rows) {
+      if (rent != null) {
         let e = rentEntryFor(entries, m);
         if (!e) { e = { member_id: m.id, name: m.name, paid: 0, status: "unpaid", notes: "" }; entries.push(e); }
-        e.rent = round2(rent);
+        e.rent = rent;
       }
-      if (paid != null && paid >= 0 && keep != null) {
-        const keeps = round2(keep), surplus = round2(paid - keeps);
-        const changed = round2(Number(m.advance || 0)) !== keeps;   // a retry never logs the same return twice
-        await dbSetAdvance(m.id, keeps);
-        if (surplus > 0 && changed) {
-          const d = { kind: "advance_return", name: _decodeName(m.name), amt: surplus, before: round2(paid), after: keeps, note: "New house surplus", at: new Date().toISOString() };
-          await logAudit("update", "member", m.name,
-            `Advance returned to ${auditName(m.name)}: ${auditTk(surplus)} (new house, paid ${auditTk(paid)}, share of landlord total ${auditTk(keeps)})`, d);
-          returned.push({ ...d, at: new Date(d.at) });
-        }
+      const old = round2(Number(m.advance || 0));
+      if (advance != null && advance !== old) {
+        await dbSetAdvance(m.id, advance);
+        changes.push(`${auditName(m.name)} ${auditTk(old)} → ${auditTk(advance)}`);
       }
     }
     await _saveEntries(key, entries);
-    await logAudit("update", "rent", key, `New house: rent and advances saved from ${monthLabelFromKey(key)}`);
+    await logAudit("update", "rent", key, `New house: rent saved from ${monthLabelFromKey(key)}` + (changes.length ? `; advance ${changes.join(", ")}` : ""));
     await _reloadMembers();
     closeModal(); toast("Saved", "success");
     loadRentMonth(); loadRentHistory();
-    if (returned.length === 1) showAdvanceReceipt(returned[0]);
-    else if (returned.length) { loadAdvanceReturns(); toast(`${returned.length} advance surplus returns recorded. Open each under Members → Advance returns`, "success"); }
-  } catch (e) { toast("Error: " + e.message, "error"); }
+  } catch (e) { toast("Not finished: " + e.message + " — press Save again", "error"); }
 }
-
 
 /* ── Hand back part of a member's advance (surplus, or an overpaid deposit) ── */
 function openReturnAdvance(memberId) {
@@ -389,14 +350,22 @@ function openReturnAdvance(memberId) {
   if (!m || adv <= 0) { toast("This member has no advance saved", "error"); return; }
   document.getElementById("modal-content").innerHTML = `
     <div class="modal-title">Return advance</div>
-    <div class="modal-sub">${escapeHtml(_decodeName(m.name))} has ${fmtTk(adv)} saved as advance. Enter the cash you hand back; the saved advance goes down by that amount.</div>
-    <div class="field"><label>Amount handed back</label><input type="number" class="input" id="ra-amt" min="0" max="${adv}" step="1" value="${adv}"/></div>
+    <div class="modal-sub">${escapeHtml(_decodeName(m.name))} has ${fmtTk(adv)} saved as advance. Enter the cash you hand back.</div>
+    <div class="field"><label>Amount handed back</label><input type="number" class="input" id="ra-amt" min="0" max="${adv}" data-saved="${adv}" data-on-input="updateReturnLeft()"/>
+      <div id="ra-left" style="font-size:12px;min-height:16px;margin-top:4px;color:var(--text2)"></div></div>
     <div class="field"><label>Note (optional)</label><input type="text" class="input" id="ra-note" placeholder="e.g. extra over the landlord's advance"/></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button>
       <button class="btn btn-primary" data-mid="${escapeHtml(String(m.id))}" data-on-click="saveReturnAdvance(this.dataset.mid)">${ic("check")} Record return</button>
     </div>`;
   openModal();
+}
+
+function updateReturnLeft() {
+  const saved = Number(document.getElementById("ra-amt").dataset.saved), amt = _typedAmount("ra-amt");
+  const out = document.getElementById("ra-left"), over = amt > saved;
+  out.textContent = !(amt > 0) ? "" : over ? `That is more than the ${fmtTk(saved)} saved` : `${fmtTk(round2(saved - amt))} will remain`;
+  out.style.color = over ? "var(--red)" : "var(--text2)";
 }
 
 async function saveReturnAdvance(memberId) {
