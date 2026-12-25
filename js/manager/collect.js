@@ -497,7 +497,7 @@ async function _saveCollectRow(memberId) {
     if (allocRent > 0) {
       const latestRent = await mustRead(getClient().from("rent")
         .select("*").eq("mess_id", messId()).eq("month_key", ctx.key).maybeSingle());
-      const entries = withRentEntries(latestRent?.entries, members);   // keeps former members' entries
+      const entries = withRentEntries(latestRent?.entries, members.filter(x => x.id === m.id || memberActiveInMonth(x, ctx.key)));   // keeps former members' entries
       const target = rentEntryFor(entries, m);
       target.paid = round2(Number(target.paid || 0) + allocRent);
       target.status = target.paid <= 0           ? "unpaid"

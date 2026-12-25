@@ -175,6 +175,7 @@ async function saveUtilityGroup(type) {
    perHead = (current prepaid + previous postpaid) / members
    Manager enters how much a member paid → remaining shown instantly
    ───────────────────────────────────────────────────────────────────────── */
+let _utList = []; // members shown in the payments table
 let _utPerHead = 0; // module-level so oninput can access it
 let _utShareCtx = null; // month + bills, for each member's own share (joined / left mid-year)
 
@@ -185,7 +186,8 @@ function buildUtilPaymentTable(perHead, payments = {}, messCredit = {}) {
   const summary = document.getElementById("ut-summary-bar");
   if (!wrap) return;
 
-  if (!members.length) {
+  _utList = membersSettling(_utShareCtx?.key || getPaymentKey().key, payments);
+  if (!_utList.length) {
     wrap.innerHTML = '<div class="empty">No members in this mess</div>';
     return;
   }
@@ -193,7 +195,7 @@ function buildUtilPaymentTable(perHead, payments = {}, messCredit = {}) {
   wrap.innerHTML = `
     <div class="ut-rows">
       <div class="ut-row ut-row-head"><span>Member</span><span>Owes</span><span>Paid</span><span>Status</span><span>Note</span></div>
-      ${members.map((m, i) => {
+      ${_utList.map((m, i) => {
         const p       = payments[m.name] || {};
         const credit  = round2(Number(messCredit[m.name] || 0));
         const paid    = Number(p.paid || 0);
@@ -246,7 +248,7 @@ function onUtilPaidInput(memberId, perHead) {
 function updateSummaryTotals(perHead, messCredit = {}) {
   let totalDue = 0;
   let totalCollected = 0;
-  members.forEach(m => {
+  _utList.forEach(m => {
     const credit = round2(Number((messCredit)[m.name] || 0));
     // Read effective due from the input's data-due attribute if available
     const inputEl = document.getElementById("up-" + m.id);
@@ -312,7 +314,7 @@ async function loadUtilityPayments() {
 }
 
 function markAllUtilPaid() {
-  members.forEach(m => {
+  _utList.forEach(m => {
     const paidEl = document.getElementById("up-" + m.id);
     const statEl = document.getElementById("ust-" + m.id);
     if (paidEl) {
@@ -341,7 +343,7 @@ async function _saveUtilityPayments() {
   catch (e) { toast("Error: " + e.message, "error"); return; }
   const old = rec?.payments || {};
   const payments = { ...old };
-  members.forEach(m => {
+  _utList.forEach(m => {
     payments[m.name] = {
       ...(old[m.name] || {}),   // keep meal_paid / prev_due_paid written by Collect Payment
       paid:   parseFloat(document.getElementById("up-"  + m.id)?.value || 0),
@@ -352,7 +354,7 @@ async function _saveUtilityPayments() {
   try {
     await dbUpsertUtility(month, year, key, rec?.bills || {}, payments);
     // Corrections only — no receipts here; cash is recorded in Collect Payment.
-    const diffs = auditDiffs(members.map(m => [`${auditName(m.name)} paid`, auditTk(old[m.name]?.paid), auditTk(payments[m.name].paid)]));
+    const diffs = auditDiffs(_utList.map(m => [`${auditName(m.name)} paid`, auditTk(old[m.name]?.paid), auditTk(payments[m.name].paid)]));
     if (diffs.length) await logAudit("update", "utility", key, auditLine(`Utility payments ${monthLabelFromKey(key)}`, diffs), { changes: diffs });
     toast("Utility payments saved", "success");
     await loadUtilHistory();
@@ -380,13 +382,14 @@ async function loadUtilHistory() {
         const total     = round2(prepaid + postpaid);
         const perHead   = members.length > 0 ? utilShareFor(r.month_key, r, prevRec) : 0;
         const payments  = r.payments || {};
+        const here      = membersSettling(r.month_key, payments);
         const collected = round2(Object.values(payments).reduce((s, p) => s + Number(p.paid || 0), 0));
         const rate      = total > 0 ? Math.min(100, Math.round((collected / total) * 100)) : 0;
 
         // Per-member status counts
-        const memberStates = members.map(m => (payments[m.name]?.status) || "unpaid");
+        const memberStates = here.map(m => (payments[m.name]?.status) || "unpaid");
         const paidCount   = memberStates.filter(s => s === "paid").length;
-        const totalCount  = members.length || memberStates.length;
+        const totalCount  = here.length;
         const allPaid     = totalCount > 0 && memberStates.every(s => s === "paid");
         const anyUnpaid   = memberStates.some(s => s === "unpaid");
         const status      = allPaid
@@ -401,7 +404,7 @@ async function loadUtilHistory() {
           pending:  { cls: "badge-red",   label: ic("clock") + " Pending",  bar: "var(--red)",   border: "rgba(231,76,60,.35)"  },
         }[status];
 
-        const unpaidNames = members.filter(m => (payments[m.name]?.status || "unpaid") !== "paid").map(m => m.name);
+        const unpaidNames = here.filter(m => (payments[m.name]?.status || "unpaid") !== "paid").map(m => m.name);
         const dueList = unpaidNames.length === 0
           ? '<span style="color:var(--green);font-weight:600">All cleared</span>'
           : `<span style="color:var(--text2)">Pending: ${unpaidNames.slice(0,3).join(", ")}${unpaidNames.length>3?` +${unpaidNames.length-3}`:""}</span>`;

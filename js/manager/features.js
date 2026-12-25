@@ -35,6 +35,8 @@ async function loadAbsenceCalendar() {
     // meal_attendance map: date → member_id → row
     const attMap = {}; // date → member_id → { day_meal, night_meal, source }
     (attRows || []).forEach(a => {
+      const who = members.find(m => m.id === a.member_id);
+      if (who && !membersOn(a.date).includes(who)) return;   // a day off from before they joined
       if (!attMap[a.date]) attMap[a.date] = {};
       attMap[a.date][a.member_id] = { day_meal: a.day_meal, night_meal: a.night_meal, id: a.id, source: "toggle" };
     });
@@ -57,7 +59,7 @@ async function loadAbsenceCalendar() {
 
       if (!attMap[date]) attMap[date] = {};
 
-      members.forEach(m => {
+      membersOn(date, mObj).forEach(m => {
         // Explicit toggle takes priority
         if (attMap[date][m.id]) return;
 
@@ -148,7 +150,8 @@ async function loadAbsenceCalendar() {
       const dayOff   = [];
       const nightOff = [];
 
-      members.forEach(m => {
+      const here = membersOn(dateStr);
+      here.forEach(m => {
         const a = dayMap[m.id];
         if (!a) return;
         const entry = { member: m, source: a.source };
@@ -159,7 +162,7 @@ async function loadAbsenceCalendar() {
 
       const totalAbsent  = allOff.length + dayOff.length + nightOff.length;
       // Heat intensity: more absences → deeper red tint over the glass
-      const heat = totalAbsent > 0 ? Math.min(0.08 + (totalAbsent / members.length) * 0.18, 0.28) : 0;
+      const heat = totalAbsent > 0 ? Math.min(0.08 + (totalAbsent / here.length) * 0.18, 0.28) : 0;
       const cellState = isToday ? "is-today" : totalAbsent > 0 ? "is-absent" : isPast && hasData ? "is-ok" : isPast ? "is-past" : "";
 
       function avatarDot(entry, borderColor, bgTint) {
@@ -176,7 +179,7 @@ async function loadAbsenceCalendar() {
       // Status indicator bar at top of cell
       let statusBar = "";
       if (totalAbsent > 0) {
-        const absentPct = Math.round((totalAbsent / members.length) * 100);
+        const absentPct = Math.round((totalAbsent / here.length) * 100);
         statusBar = `<div class="att-cal-bar" style="background:linear-gradient(90deg,
           rgba(239,68,68,.8) ${absentPct}%, rgba(34,197,94,.4) ${absentPct}%)"></div>`;
       } else if (isPast && hasData) {
@@ -253,7 +256,7 @@ async function loadAbsenceCalendar() {
           </div>
           <div class="stat-card" style="flex:1;min-width:90px;padding:10px">
             <div class="stat-label">Members</div>
-            <div class="stat-value" style="font-size:20px;margin-top:4px">${members.length}</div>
+            <div class="stat-value" style="font-size:20px;margin-top:4px">${membersFor(key).length}</div>
           </div>
           <div class="stat-card" style="flex:1;min-width:90px;padding:10px">
             <div class="stat-label">Absence records</div>
@@ -817,7 +820,7 @@ function drawAnalytics() {
     .map(([n, t]) => `<button class="an-seg-btn${_anRange === n ? " on" : ""}" data-on-click="setAnalyticsRange(${n})">${t}</button>`).join("");
   const head = `<div class="topbar">
       <div><div class="page-title">Analytics</div>
-        <div class="page-sub">${months.length ? `${months[0].long} – ${months[months.length - 1].long} · ${members.length} members` : "No data yet"}</div></div>
+        <div class="page-sub">${months.length ? `${months[0].long} – ${months[months.length - 1].long} · ${membersFor(months[months.length - 1].key).length} members` : "No data yet"}</div></div>
       <div class="topbar-actions"><div class="an-seg">${seg}</div></div>
     </div>`;
 
@@ -846,7 +849,7 @@ function drawAnalytics() {
   const projBazar = cur.proj ?? cur.bazar;
 
   // Members (current month): bazar given vs meal cost at this month's rate
-  const memRows = members.map((m, i) => {
+  const memRows = membersFor(cur.key, Object.fromEntries(members.map(m => [m.name, (cur.memMeals[m.name] || 0) + (cur.memBazar[m.name] || 0)]))).map((m, i) => {
     const meals = round2(cur.memMeals[m.name] || 0), bz = round2(cur.memBazar[m.name] || 0);
     const cost = round2(meals * cur.rate);
     return { m, i, meals, bz, cost, net: round2(bz - cost) };

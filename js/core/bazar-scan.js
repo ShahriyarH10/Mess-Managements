@@ -219,7 +219,7 @@ function _bzsRenderReview() {
             ${mgr
               ? `<select class="input" id="bzs-member" data-on-change="bzsRefreshExisting()">
                   <option value="">Choose member…</option>
-                  ${members.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(MemberKeys.unescape(x.name))}</option>`).join("")}
+                  ${membersOn(today()).map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(MemberKeys.unescape(x.name))}</option>`).join("")}
                 </select>`
               : `<input class="input" value="${escapeHtml(MemberKeys.unescape(memberById(s.memberId)?.name || currentUser?.name || ""))}" disabled/>`}
           </div>

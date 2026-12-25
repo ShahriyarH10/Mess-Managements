@@ -42,11 +42,16 @@ async function renderDashboard(el) {
   const mealRate = totalMeals > 0 ? round2(totalBazar / totalMeals) : 0;
   const prevMealRate = prevTotalMeals > 0 ? round2(prevTotalBazar / prevTotalMeals) : 0;
 
+  // blank entries of people who hadn't joined yet don't count as "due"
+  const rentEntries = (rentRec?.entries || []).filter(e => {
+    const m = members.find(x => rentEntryFor([e], x));
+    return !m || memberActiveInMonth(m, monthKey(year, month)) || Number(e.rent) > 0 || Number(e.paid) > 0;
+  });
   const totalRentDue  = rentRec?.entries?.reduce((s, e) => s + rentDueOf(e), 0) || 0;
   const totalRentPaid = rentRec?.entries?.reduce((s, e) => s + Number(e.paid || 0), 0) || 0;
-  const rentPaidCount = rentRec?.entries?.filter(e => e.status === "paid").length || 0;
-  const rentPartCount = rentRec?.entries?.filter(e => e.status === "partial").length || 0;
-  const rentDueCount  = rentRec?.entries?.filter(e => !e.status || e.status === "unpaid").length || 0;
+  const rentPaidCount = rentEntries.filter(e => e.status === "paid").length;
+  const rentPartCount = rentEntries.filter(e => e.status === "partial").length;
+  const rentDueCount  = rentEntries.filter(e => !e.status || e.status === "unpaid").length;
 
   const bills     = utilRec?.bills || {};
   const prevBills = prevUtilRes.data?.bills || {};
@@ -84,6 +89,7 @@ async function renderDashboard(el) {
   const memMeals = {};
   members.forEach(m => { memMeals[m.name] = 0; });
   mM.forEach(r => { members.forEach(m => { memMeals[m.name] = round2((memMeals[m.name] || 0) + mealMemberTotal(r.meals || {}, m.name)); }); });
+  const here = membersFor(monthKey(year, month), Object.fromEntries(members.map(m => [m.name, (memMeals[m.name] || 0) + (memBazar[m.name] || 0)])));
   const maxMemMeals = Math.max(...Object.values(memMeals), 1);
 
   // Daily meal heatmap data (day-of-month → total meals)
@@ -147,7 +153,7 @@ async function renderDashboard(el) {
   const utilPct  = totalUtil    > 0 ? Math.min(100, Math.round((totalUtilPaid / totalUtil) * 100)) : 0;
   const logPct   = daysGone > 0 ? Math.round((daysLogged / daysGone) * 100) : 0;
   const outstanding = round2(Math.max(0, totalRentDue - totalRentPaid) + Math.max(0, totalUtil - totalUtilPaid));
-  const utilDueCount = Math.max(0, members.length - utilPaidCount - utilPartCount);
+  const utilDueCount = Math.max(0, membersSettling(monthKey(year, month), utilRec?.payments).length - utilPaidCount - utilPartCount);
 
   const kpi = (cls, icon, label, value, sub, graphic, hint) => `
     <div class="dk-card ${cls}">
@@ -185,7 +191,7 @@ async function renderDashboard(el) {
   <div class="topbar">
     <div>
       <div class="page-title">Dashboard</div>
-      <div class="page-sub">${MONTHS[month]} ${year} · ${members.length} member${members.length === 1 ? "" : "s"} · day ${daysGone} of ${daysInMonth}</div>
+      <div class="page-sub">${MONTHS[month]} ${year} · ${here.length} member${here.length === 1 ? "" : "s"} · day ${daysGone} of ${daysInMonth}</div>
     </div>
     <div class="topbar-actions">
       <button class="btn btn-ghost btn-sm" data-on-click="navigate('collect')">${ic("cash")} Collect</button>
@@ -218,7 +224,7 @@ async function renderDashboard(el) {
           <div><span class="stat-value">${round2(todayDayTotal + todayNightTotal)}</span><small>Total</small></div>
         </div>
         <div class="dk-eaters">
-          ${members.map((m, i) => {
+          ${membersOn(displayStr, todayRec.meals).map((m, i) => {
             const pt = mealPartsFromObj(todayRec.meals || {}, m.name), col = avatarCol(i), off = pt.day + pt.night === 0;
             return `<div class="dk-eater${off ? " dk-off" : ""}" title="${escapeHtml(m.name)}: day ${pt.day}, night ${pt.night}">
               <span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>
@@ -267,14 +273,14 @@ async function renderDashboard(el) {
     </div>
 
     <!-- ── Members ── -->
-    ${members.length ? `
+    ${here.length ? `
     <div class="card">
       <div class="dk-card-title"><span>Members · ${MONTHS[month]}</span><button class="btn btn-ghost btn-sm" data-on-click="navigate('profiles')">Profiles →</button></div>
       <div class="tbl-wrap">
         <table class="dk-members">
           <thead><tr><th>Member</th><th>Meals</th><th style="text-align:right">Bazar</th><th>Rent</th><th>Utility</th></tr></thead>
           <tbody>
-          ${members.map((m, i) => {
+          ${here.map((m, i) => {
             const v = memMeals[m.name] || 0, col = avatarCol(i), bz = memBazar[m.name] || 0;
             const re = rentBy[m.name], up = utilBy[m.name];
             return `<tr>

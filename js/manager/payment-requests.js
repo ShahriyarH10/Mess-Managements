@@ -103,7 +103,7 @@ async function applyCollectPayment(m, month, year, key, row, amount) {
     if (allocRent > 0) {
       const latest = await mustRead(getClient().from("rent")
         .select("*").eq("mess_id", messId()).eq("month_key", key).maybeSingle());
-      const entries = withRentEntries(latest?.entries, members);   // keeps former members' entries
+      const entries = withRentEntries(latest?.entries, members.filter(x => x.id === m.id || memberActiveInMonth(x, key)));   // keeps former members' entries
       const target = rentEntryFor(entries, m);
       target.paid   = round2(Number(target.paid || 0) + allocRent);
       target.status = target.paid <= 0 ? "unpaid" : target.paid >= rentDueOf(target) ? "paid" : "partial";

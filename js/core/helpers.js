@@ -430,6 +430,32 @@ function membersInMonth(key) {
   return members.concat(formerMembers || []).filter(m => memberActiveInMonth(m, key));
 }
 
+/* ── Who to list ─────────────────────────────────────────────────────
+   `members` also holds people whose joining date is still ahead. Lists and counts
+   for a day or month use these, not `members`. Someone with an amount already saved
+   there is always listed, so a mistake can be seen and cleared. */
+function _hasAmount(rec, name) {
+  return [name, name + "_day", name + "_night"].some(k => Number(rec?.[k]) > 0);
+}
+
+/* rec: that day's meals or bazar map */
+function membersOn(date, rec) {
+  return members.filter(m => (!(String(m.joined || "").slice(0, 10) > date)
+    && !(m.left_at && String(m.left_at).slice(0, 10) < date)) || _hasAmount(rec, m.name));
+}
+
+/* amounts: { name: number } for that month */
+function membersFor(key, amounts) {
+  return members.filter(m => memberActiveInMonth(m, key) || _hasAmount(amounts, m.name));
+}
+
+/* Current members with something in settlement `key` (see settlementRoster).
+   payments: that month's utility payments. */
+function membersSettling(key, payments) {
+  const src = previousMonthFromKey(key).key;
+  return members.filter(m => memberActiveInMonth(m, key) || memberActiveInMonth(m, src) || Number(payments?.[m.name]?.paid) > 0);
+}
+
 /* Head-count a month's bills are divided by (never 0) */
 function shareCount(key) {
   return membersInMonth(key).length || 1;
@@ -1038,7 +1064,7 @@ async function openManagerMealMonth(key) {
   // only this month's rows: each member's calendar would otherwise re-scan the whole table
   const allMeals = (await historyRows("meals")).filter(r => String(r.date || "").startsWith(key));
   const monthLabel = monthLabelFromKey(key);
-  const perMember = members.map(m => { const cal = buildMemberMealCalendar(m.name, allMeals, key, { trace: true }); return { name: m.name, ...cal }; });
+  const perMember = membersFor(key, allMeals.reduce((o, r) => { Object.entries(mealsByMember(r)).forEach(([n, v]) => { o[n] = (o[n] || 0) + v; }); return o; }, {})).map(m => { const cal = buildMemberMealCalendar(m.name, allMeals, key, { trace: true }); return { name: m.name, ...cal }; });
   const grandMeals = round2(perMember.reduce((s, p) => s + p.total, 0));
   const grandDays  = perMember.reduce((s, p) => Math.max(s, p.active), 0);
   const modal = document.getElementById("modal-content");
@@ -1047,7 +1073,7 @@ async function openManagerMealMonth(key) {
     <div class="modal-sub">Each member's monthly meal calendar with day/night split.</div>
     <div class="stat-grid" style="margin-bottom:16px">
       <div class="stat-card"><div class="stat-label">Total meals (mess)</div><div class="stat-value">${grandMeals}</div></div>
-      <div class="stat-card"><div class="stat-label">Members</div><div class="stat-value">${members.length}</div></div>
+      <div class="stat-card"><div class="stat-label">Members</div><div class="stat-value">${perMember.length}</div></div>
       <div class="stat-card"><div class="stat-label">Most active days</div><div class="stat-value">${grandDays}</div></div>
     </div>
     <!-- 2 members per row (1 on narrow screens) -->

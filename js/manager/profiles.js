@@ -472,13 +472,14 @@ function buildProfileCards(allM,allB,allR,allU,curUtilRec,prevUtilRec) {
   const currentRentRec  = allR.find(r => r.month_key === settlementKey) || null;
   const isSinglePeriod  = (period === "1" || period === "last");
 
+  const settling = membersSettling(settlementKey);
   const rows = members.map((m, i) => {
     const st  = getMemberStats(m, meals, bazar, rent, utility, filteredUtility);
     const p   = calcMemberSettlement(m, allM, allB, currentRentRec, curUtilRec, prevUtilRec, settlementKey);
     p.prevDue = calcPrevDueForMember(m, allM, allB, allR, allU, settlementKey);
     p.netWithPrevDue = round2(p.netPayable + p.prevDue);
     return { m, i, s: st, p };
-  });
+  }).filter(r => settling.includes(r.m) || Math.abs(r.p.netWithPrevDue) > 0.01);   // not before they join
   const sorters = {
     due:   (a, b) => b.p.netWithPrevDue - a.p.netWithPrevDue,
     name:  (a, b) => String(a.m.name).localeCompare(String(b.m.name)),

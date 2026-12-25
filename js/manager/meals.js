@@ -5,6 +5,7 @@
    MEAL ENTRY
 ═══════════════════════════════════════════ */
 const mealDayVals={}, mealNightVals={};
+let _mealList=[], _bazarList=[]; // who the two entry grids show (membersOn the picked date)
 async function renderMeals(el) {
   // Render the shell with tabs — Entry tab shown by default
   el.innerHTML=`
@@ -30,7 +31,7 @@ async function renderMeals(el) {
             <span class="ent-pill">Total <b id="mt-total">0</b></span>
             <span class="ent-pill ent-d">${ic("sun")} Day <b id="mt-day">0</b></span>
             <span class="ent-pill ent-n">${ic("moon")} Night <b id="mt-night">0</b></span>
-            <span class="ent-pill">Eating <b id="mt-eating">0</b>/${members.length}</span>
+            <span class="ent-pill">Eating <b id="mt-eating">0</b>/<span id="mt-count">${membersOn(today()).length}</span></span>
           </div>
         </div>
         <div class="ent-tools">
@@ -104,7 +105,7 @@ function buildMealGrid() {
       <input type="number" inputmode="decimal" class="meal-num-input" id="${id}" min="0" max="4" step="0.5" value="${val}" aria-label="${name} meals" data-on-input="updMealSum()"/>
       <button class="ms-btn ent-btn" data-on-click="stepEntry('${id}',1)" aria-label="More ${name.toLowerCase()} meals">+</button>
     </div>`;
-  g.innerHTML=members.map((m,i)=>{
+  g.innerHTML=_mealList.map((m,i)=>{
     const dA = abDay[m.id], nA = abNight[m.id], col = avatarCol(i);
     return `
     <div class="ent-cell${dA && nA ? " ent-off" : ""}">
@@ -139,14 +140,15 @@ function updMealSum() {
   // Keep typed counts in the same 0–4 range as the steppers, so a typo like "40" is never saved
   const val = id => { const el=document.getElementById(id); if(!el) return 0; const v=parseFloat(el.value);
     if (isNaN(v)) return 0; const c=Math.min(4,Math.max(0,v)); if (c!==v) { el.value=c; toast("Meals per slot must be between 0 and 4"); } return c; };
-  members.forEach(m=>{ const dv=val("md-"+m.id), nv=val("mn-"+m.id); mealDayVals[m.id]=dv; mealNightVals[m.id]=nv; d+=dv; n+=nv; if(dv>0||nv>0) e++; });
+  _mealList.forEach(m=>{ const dv=val("md-"+m.id), nv=val("mn-"+m.id); mealDayVals[m.id]=dv; mealNightVals[m.id]=nv; d+=dv; n+=nv; if(dv>0||nv>0) e++; });
   const te=document.getElementById("mt-total"),td=document.getElementById("mt-day"),tn=document.getElementById("mt-night"),ce=document.getElementById("mt-eating");
   if(te) te.textContent=round2(d+n); if(td) td.textContent=round2(d); if(tn) tn.textContent=round2(n); if(ce) ce.textContent=e;
+  const cn=document.getElementById("mt-count"); if(cn) cn.textContent=_mealList.length;
 }
 function setAllMeals(target,v) {
   // A bulk "→ 1" skips meals a member has turned off; "Clear" (0) applies to everyone
   const abD = window._absentDay || {}, abN = window._absentNight || {};
-  members.forEach(m=>{
+  _mealList.forEach(m=>{
     if((target==="day"||target==="both") && !(v>0 && abD[m.id])){ const de=document.getElementById("md-"+m.id); if(de) de.value=v; mealDayVals[m.id]=v; }
     if((target==="night"||target==="both") && !(v>0 && abN[m.id])){ const ne=document.getElementById("mn-"+m.id); if(ne) ne.value=v; mealNightVals[m.id]=v; }
   });
@@ -173,7 +175,7 @@ async function copyPrevDayMeals() {
   if (!mObj || !Object.keys(mObj).length) { toast("No meals saved for " + prev, "error"); return; }
   const abD = window._absentDay || {}, abN = window._absentNight || {};
   let skipped = 0;
-  members.forEach(m => {
+  _mealList.forEach(m => {
     const has = [m.name + "_day", m.name + "_night", m.name].some(k => mObj[k] != null);
     const d = has ? Number(mObj[m.name + "_day"] ?? mObj[m.name] ?? 0) : 0;
     const n = has ? Number(mObj[m.name + "_night"] ?? 0) : 0;
@@ -207,7 +209,8 @@ async function loadMealDate() {
   // Members with nothing saved for this date start at 0 — unless they set a
   // day off, then the meal they didn't skip gets their default
   const mObj = rec?.meals || {};
-  members.forEach(m=>{
+  _mealList = membersOn(date, mObj);
+  _mealList.forEach(m=>{
     const dA = window._absentDay[m.id], nA = window._absentNight[m.id];
     if ([m.name+"_day", m.name+"_night", m.name].some(k => mObj[k] != null)) {
       // Load existing values, but a meal that is still marked off shows 0: saving a
@@ -232,16 +235,16 @@ async function saveMeals() {
   try {
     // start from what's stored so former members' meals for this day are kept
     const stored = await mustRead(getClient().from("meals").select("meals").eq("mess_id",messId()).eq("date",date).maybeSingle());
-    const meals = otherMembersEntries(stored?.meals, members);
-    members.forEach(m=>{ meals[m.name+"_day"]=mealDayVals[m.id]||0; meals[m.name+"_night"]=mealNightVals[m.id]||0; meals[m.name]=round2((mealDayVals[m.id]||0)+(mealNightVals[m.id]||0)); });
+    const meals = otherMembersEntries(stored?.meals, _mealList);
+    _mealList.forEach(m=>{ meals[m.name+"_day"]=mealDayVals[m.id]||0; meals[m.name+"_night"]=mealNightVals[m.id]||0; meals[m.name]=round2((mealDayVals[m.id]||0)+(mealNightVals[m.id]||0)); });
     await dbUpsertMeals(date,meals);
-    const diffs = auditDiffs(members.map(m => [auditName(m.name), _mealDN(stored?.meals, m.name), _mealDN(meals, m.name)]));
+    const diffs = auditDiffs(_mealList.map(m => [auditName(m.name), _mealDN(stored?.meals, m.name), _mealDN(meals, m.name)]));
     if (diffs.length) await logAudit(stored ? "update" : "create", "meal", date, auditLine(`Meals ${date} (day+night)`, diffs), { changes: diffs });
     // A meal given a count is back on — clear its day-off flag so it stops showing red
     const attRows = await dbGetAttendance(date);
-    await Promise.all(members.map(m => dbSyncAttendanceOn(m.id, date,
+    await Promise.all(_mealList.map(m => dbSyncAttendanceOn(m.id, date,
       attRows.find(a => a.member_id === m.id), mealDayVals[m.id], mealNightVals[m.id])));
-    members.forEach(m => {
+    _mealList.forEach(m => {
       if ((mealDayVals[m.id] || 0) > 0)   delete window._absentDay[m.id];
       if ((mealNightVals[m.id] || 0) > 0) delete window._absentNight[m.id];
     });
@@ -270,8 +273,9 @@ function loadMealsRecent(all) {
   const wrap=document.getElementById("meals-tbl"); if(!wrap) return;
   const recent=[...all].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10);
   if(!recent.length){ wrap.innerHTML='<div class="empty">No meal entries yet</div>'; return; }
-  wrap.innerHTML=`<table class="ent-tbl"><thead><tr><th>Date</th>${members.map(m=>`<th title="${escapeHtml(m.name)}" style="text-align:center">${memberInitials(m.id, m.name)}</th>`).join("")}<th style="text-align:right">Total</th><th></th></tr></thead>
-  <tbody>${recent.map(r=>{ let t=0; const cells=members.map(m=>{ const v=mealMemberTotal(r.meals||{},m.name); t+=v; return`<td style="text-align:center" class="${v?"":"ent-zero"}">${v||"·"}</td>`; }).join(""); return`<tr><td class="ent-dt">${entNiceDate(r.date)}</td>${cells}<td style="text-align:right"><b>${round2(t)}</b></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" data-on-click="delMeal('${r.id}')" title="Delete this day" aria-label="Delete this day">${ic("x")}</button></td></tr>`; }).join("")}</tbody></table>`;
+  const cols=members.filter(m=>recent.some(r=>membersOn(r.date,r.meals).includes(m)));
+  wrap.innerHTML=`<table class="ent-tbl"><thead><tr><th>Date</th>${cols.map(m=>`<th title="${escapeHtml(m.name)}" style="text-align:center">${memberInitials(m.id, m.name)}</th>`).join("")}<th style="text-align:right">Total</th><th></th></tr></thead>
+  <tbody>${recent.map(r=>{ let t=0; const cells=cols.map(m=>{ const v=mealMemberTotal(r.meals||{},m.name); t+=v; return`<td style="text-align:center" class="${v?"":"ent-zero"}">${v||"·"}</td>`; }).join(""); return`<tr><td class="ent-dt">${entNiceDate(r.date)}</td>${cells}<td style="text-align:right"><b>${round2(t)}</b></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" data-on-click="delMeal('${r.id}')" title="Delete this day" aria-label="Delete this day">${ic("x")}</button></td></tr>`; }).join("")}</tbody></table>`;
 }
 function loadManagerMealMonths(all) {
   const wrap=document.getElementById("manager-meal-months"); if(!wrap) return;
@@ -316,20 +320,25 @@ function renderBazar(el) {
   </div>`;
   buildBazarGrid(); refreshBazarLists();
 }
-function buildBazarGrid() {
+function buildBazarGrid(rec) {
   const g=document.getElementById("bazar-grid"); if(!g) return;
-  g.innerHTML=members.map((m,i)=>{ const col=avatarCol(i); return `<div class="ent-cell">
+  const typed={}; _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) typed[m.id]=e.value; });
+  _bazarList=membersOn(document.getElementById("bazar-date")?.value||today(), rec);
+  g.innerHTML=_bazarList.map((m,i)=>{ const col=avatarCol(i); return `<div class="ent-cell">
     <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span><span class="ent-name">${escapeHtml(m.name)}</span></div>
     <div class="ml-amt ent-amt"><span>৳</span><input type="number" class="input" id="bz-${m.id}" min="0" placeholder="0" data-on-input="updBazarSum()"/></div>
   </div>`; }).join("");
+  _bazarList.forEach(m=>{ if(typed[m.id]) document.getElementById("bz-"+m.id).value=typed[m.id]; });
+  updBazarSum();
 }
-function updBazarSum() { let b=0; members.forEach(m=>{ b+=parseFloat(document.getElementById("bz-"+m.id)?.value||0); }); const bt=document.getElementById("bazar-tot"); if(bt) bt.textContent=fmtTk(b); }
+function updBazarSum() { let b=0; _bazarList.forEach(m=>{ b+=parseFloat(document.getElementById("bz-"+m.id)?.value||0); }); const bt=document.getElementById("bazar-tot"); if(bt) bt.textContent=fmtTk(b); }
 async function loadBazarDate() {
   const date=document.getElementById("bazar-date")?.value; if(!date) return;
   const {data:rec}=await getClient().from("bazar").select("*").eq("mess_id",messId()).eq("date",date).maybeSingle();
-  if(rec){ members.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=rec.bazar[m.name]??0; }); updBazarSum(); toast("Loaded"); }
+  buildBazarGrid(rec?.bazar);
+  if(rec){ _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=rec.bazar[m.name]??0; }); updBazarSum(); toast("Loaded"); }
 }
-function clearBazar() { members.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=""; }); updBazarSum(); }
+function clearBazar() { _bazarList.forEach(m=>{ const e=document.getElementById("bz-"+m.id); if(e) e.value=""; }); updBazarSum(); }
 async function saveBazar() {
   if (!requireManager('saveBazar')) return;
   const date=document.getElementById("bazar-date")?.value; if(!date){ toast("Select a date"); return; }
@@ -338,10 +347,10 @@ async function saveBazar() {
   try{
     // start from what's stored so a former member's bazar spend for this day is kept
     const stored = await mustRead(getClient().from("bazar").select("bazar").eq("mess_id",messId()).eq("date",date).maybeSingle());
-    const bazar = otherMembersEntries(stored?.bazar, members);
-    members.forEach(m=>{ bazar[m.name]=parseFloat(document.getElementById("bz-"+m.id)?.value||0); });
+    const bazar = otherMembersEntries(stored?.bazar, _bazarList);
+    _bazarList.forEach(m=>{ bazar[m.name]=parseFloat(document.getElementById("bz-"+m.id)?.value||0); });
     await dbUpsertBazar(date,bazar);
-    const diffs = auditDiffs(members.map(m => [auditName(m.name), auditTk(stored?.bazar?.[m.name]), auditTk(bazar[m.name])]));
+    const diffs = auditDiffs(_bazarList.map(m => [auditName(m.name), auditTk(stored?.bazar?.[m.name]), auditTk(bazar[m.name])]));
     if (diffs.length) await logAudit(stored ? "update" : "create", "bazar", date, auditLine(`Bazar ${date}`, diffs), { changes: diffs });
     toast("Bazar saved","success"); refreshBazarLists(); }catch(e){ toast("Error: "+e.message,"error"); }
 }
@@ -418,6 +427,7 @@ async function openBazarMonth(key) {
   rows.forEach(r => Object.entries(r.bazar || {}).forEach(([n, v]) => { totals[n] = (totals[n] || 0) + Number(v || 0); }));
   const grand = round2(Object.values(totals).reduce((s, v) => s + v, 0));
   const maxMember = Math.max(1, ...Object.values(totals));
+  const here = membersFor(key, totals);
 
   // Day totals for colour intensity
   const dayTotals = {};
@@ -484,7 +494,7 @@ async function openBazarMonth(key) {
 
     <!-- Member contribution bars -->
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:16px">
-      ${members.map(m => {
+      ${here.map(m => {
         const pct = Math.round(((totals[m.name]||0) / maxMember) * 100);
         return `
           <div style="background:var(--bg3);border-radius:8px;padding:9px 11px">
@@ -520,7 +530,7 @@ async function openBazarMonth(key) {
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text3);padding:8px 0 4px;border-top:1px solid var(--border)">
       <span>Colour intensity = spending amount.</span>
       <span>Coloured pips = member split.</span>
-      ${members.map(m => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${memberColour[m.name]}"></span>${escapeHtml(m.name)}</span>`).join("")}
+      ${here.map(m => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${memberColour[m.name]}"></span>${escapeHtml(m.name)}</span>`).join("")}
     </div>
 
     <div class="modal-footer"><button class="btn btn-ghost" data-on-click="closeModal()">Close</button></div>`;
@@ -545,7 +555,7 @@ async function openBazarDayDetail(monthKey, dayStr) {
     <div class="modal-title">${ic("cart")} Bazar — ${escapeHtml(dateLabel)}</div>
     <div class="modal-sub" style="margin-bottom:14px">Day total: <b style="color:var(--c-bazar)">${fmtTk(round2(dayTotal))}</b></div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px">
-      ${members.map(m => {
+      ${membersOn(`${monthKey}-${dayStr}`, dayMap).map(m => {
         const v = Number(dayMap[m.name] || 0);
         const pct = dayTotal > 0 ? Math.round((v / dayTotal) * 100) : 0;
         return `

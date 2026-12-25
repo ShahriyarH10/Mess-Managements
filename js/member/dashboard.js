@@ -168,7 +168,7 @@ async function renderMyDashboard(el) {
   }
   const myDaysEaten = Object.values(myDayMeals).filter(v => v > 0).length;
   const myPace      = myDaysEaten > 0 ? round2(myCurrentMeals / myDaysEaten) : 0;
-  const messAvg     = members.length ? round2(curMonthTotalMeals / members.length) : 0;
+  const messAvg     = membersFor(key).length ? round2(curMonthTotalMeals / membersFor(key).length) : 0;
   const myMealCost  = round2(myCurrentMeals * curMonthMealRate);
   const myMealBal   = round2(myCurrentBazar - myMealCost);           // + = mess owes me (meals only)
   const bazarShare  = curMonthTotalBazar > 0 ? Math.round((myCurrentBazar / curMonthTotalBazar) * 100) : 0;
@@ -279,7 +279,7 @@ async function renderMyDashboard(el) {
           <span class="mb-me-mess">Mess: <b>${todayDay}</b> day · <b>${todayNight}</b> night</span>
         </div>
         <div class="dk-eaters">
-          ${members.map((m, i) => {
+          ${membersOn(displayStr, todayRec.meals).map((m, i) => {
             const pt = mealPartsFromObj(todayRec.meals || {}, m.name), col = avatarCol(i), off = pt.day + pt.night === 0;
             return `<div class="dk-eater${off ? " dk-off" : ""}${m.name === member.name ? " dk-me" : ""}">
               <span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>
@@ -313,7 +313,7 @@ async function renderMyDashboard(el) {
         <table class="dk-members mb-members">
           <thead><tr><th>Member</th><th>Meals</th><th style="text-align:right">Bazar</th><th style="text-align:right">Meal balance</th></tr></thead>
           <tbody>
-          ${members.map((m, i) => {
+          ${membersFor(key, Object.fromEntries(members.map(m => [m.name, memMeals[m.name] + memBazar[m.name]]))).map((m, i) => {
             const v = round2(memMeals[m.name] || 0), bz = round2(memBazar[m.name] || 0), col = avatarCol(i);
             const bal = round2(bz - v * curMonthMealRate), isMe = m.name === member.name;
             return `<tr class="${isMe ? "dk-me-row" : ""}">
@@ -550,7 +550,7 @@ function buildMessOverviewBlock(allM, allB, allR, allU, key, opts = {}) {
   const rentRec = (allR || []).find(r => r.month_key === key) || null;
   const utilRec = (allU || []).find(r => r.month_key === key) || null;
   const utilPrv = (allU || []).find(r => r.month_key === prev.key) || null;
-  const settlements = members.map(m =>
+  const settlements = membersSettling(key, utilRec?.payments).map(m =>
     calcMemberSettlement(m, allM, allB, rentRec, utilRec, utilPrv, key)
   );
 

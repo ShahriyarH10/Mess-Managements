@@ -676,7 +676,7 @@ async function _saveMyPaymentEntry() {
         .eq("month_key", key)
         .maybeSingle());
 
-      let entries = withRentEntries(rentRec?.entries, rentRec?.entries ? [] : members);
+      let entries = withRentEntries(rentRec?.entries, rentRec?.entries ? [] : membersFor(key));
       const mine = rentEntryFor(entries, member);
       let found = false;
 

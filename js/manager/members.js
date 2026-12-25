@@ -127,7 +127,7 @@ function renderMembersTable() {
     const col = avatarCol(i); const isMgr = m.role === "manager";
     return `<tr>
       <td><button class="avatar mm-tbl-av" style="background:${col.bg};color:${col.fg}" data-on-click="openEditMemberModal('${m.id}')" title="${isPhoto(m.photo) ? "Change photo" : "Add a photo"}">${avFace(m.id, m.name)}${isPhoto(m.photo) ? "" : `<span class="mm-cam">${ic("camera")}</span>`}</button></td>
-      <td><b>${m.name}</b></td>
+      <td><b>${m.name}</b>${String(m.joined || "").slice(0, 10) > today() ? `<div style="font-size:11px;color:var(--text3)">Joins ${escapeHtml(String(m.joined).slice(0, 10).split("-").reverse().join("/"))}</div>` : ""}</td>
       <td style="font-family:monospace;color:var(--text3)">@${m.username}</td>
       <td>${isMgr ? `<span class="badge badge-gold">${ic("crown")} Manager</span>` : m.role === 'sub_manager' ? `<span class="badge badge-blue">${ic("zap")} Sub</span>` : `<span class="badge">Member</span>`}</td>
       <td>${m.room || "—"}</td>
