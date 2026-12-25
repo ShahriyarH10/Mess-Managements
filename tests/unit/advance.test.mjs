@@ -144,3 +144,20 @@ test("placeholder rent entries do not count as a saved rent", () => {
   const [e] = h.get("withRentEntries")([], [{ id: "a", name: "A" }]);
   assert.equal("rent" in e, false);
 });
+
+test("moving house again never takes the new house's advance, even when it is the same amount", () => {
+  const m = { id: "a", advance: 4500 }, plan = flows.get("planMove");
+  const done = { member_id: "a", rent: 4500, paid: 0, advance_used: 4500, advance_before: 4500 };
+  const lowers = (r) => r.used > 0 && r.member.advance === r.before;   // what _reduceAdvance checks
+  assert.equal(lowers(plan([m], [done], [])[0]), true);                // half-done move still finishes
+  assert.equal(lowers(plan([m], [{ ...done, advance_reduced: true }], [])[0]), false);
+  const later = [{ month_key: "2027-01", entries: [{ member_id: "a", house_advance: 4500 }] }];
+  assert.equal(lowers(plan([m], [done], later)[0]), false);
+  assert.equal(plan([m], [{ member_id: "a", rent: 4500, paid: 0 }], later)[0].used, 0);
+});
+
+test("saving Room Rent keeps the move marks, and undo clears the reduced mark", () => {
+  const r = h.get("mergeRentRow")({ house_advance: 4500, advance_reduced: true }, { rent: 4500 });
+  assert.deepEqual([r.house_advance, r.advance_reduced], [4500, true]);
+  assert.equal(h.get("undoAdvance")({ rent: 1, advance_used: 1, advance_reduced: true }).entry.advance_reduced, undefined);
+});

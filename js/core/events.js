@@ -37,7 +37,7 @@
        node scripts/check-handlers.mjs */
   const HANDLERS = new Set([
     "addMember", "archiveMember", "loadReplaceRent", "openMoveHouse", "openReplaceFlow", "previewMove",
-    "previewReplace", "saveNewHouse", "undoAdvanceCover", "openReturnAdvance", "updateNewHouseNotes", "updateReturnLeft", "openAdvanceReceipt", "copyAdvanceReceipt", "printAdvanceReceipt", "saveReturnAdvance", "backToManagerView", "bcCount", "buildMyReceiptsList", "bzsAddItem",
+    "previewReplace", "saveNewHouse", "openNewHousePage", "reloadNewHouse", "undoAdvanceCover", "openReturnAdvance", "updateNewHouseNotes", "updateReturnLeft", "openAdvanceReceipt", "copyAdvanceReceipt", "printAdvanceReceipt", "saveReturnAdvance", "backToManagerView", "bcCount", "buildMyReceiptsList", "bzsAddItem",
     "bzsAmountEdit", "bzsItemEdit", "bzsPrintedEdit", "bzsRefreshExisting", "bzsRemoveItem", "bzsSetMode",
     "bzsShareToggle", "bzsShopEdit", "bzsUseAmount", "cancelAbsence", "carryReturnRow",
     "clearAbsenceRange", "clearAuditRangeSeg", "clearBazar", "closeBazarScan", "closeConfirm",

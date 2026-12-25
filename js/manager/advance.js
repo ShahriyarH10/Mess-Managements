@@ -5,6 +5,8 @@
      advance_used    what it covered
      advance_before  the member's advance before that (makes retry and undo safe)
      replaced_by / replacement_advance  set when someone takes their place
+     advance_reduced set once Move house has lowered the member's advance
+     house_advance   on the new house's first month: the advance recorded for that house
    The writes are not one transaction, so every step can be run again.
 ═══════════════════════════════════════════════ */
 
@@ -41,8 +43,27 @@ function canUndoCover(member, entry) {
     || round2(Number(member.advance || 0)) === round2(Number(entry?.advance_before || 0) - Number(entry?.advance_used || 0));
 }
 
-function planMove(list, entries) {
-  return list.map(m => coverRow(m, rentEntryFor(entries, m)));
+/* The new house's advance was already recorded in one of these months. */
+const _hasHouseAdvance = (m, months) => (months || []).some(r => rentEntryFor(r.entries, m)?.house_advance != null);
+
+/* later: rent of the months after this one. A member whose old advance is already
+   dealt with counts as having none, so a second run can't take the new house's. */
+function planMove(list, entries, later) {
+  return list.map(m => {
+    const entry = rentEntryFor(entries, m);
+    return coverRow(entry?.advance_reduced || _hasHouseAdvance(m, later) ? { ...m, advance: 0 } : m, entry);
+  });
+}
+
+/* Money still held from the house before `key`: it must be used or returned, not replaced. */
+function isOldAdvance(m, key, since) {
+  return Number(m.advance || 0) > 0 && !_hasHouseAdvance(m, since)
+    && !(m.joined && String(m.joined).slice(0, 10) >= key + "-01");
+}
+
+function _nextKey(key) {
+  const [y, m] = key.split("-").map(Number);
+  return monthKey(m === 12 ? y + 1 : y, m % 12);
 }
 
 /* ── Shared reads / writes ── */
@@ -60,11 +81,12 @@ async function _reduceAdvance(row) {
 
 async function _reloadMembers() { members = await dbGetMembers(); buildInitialsMap(members); }
 
-function _monthFields(prefix, onChange) {
-  const { month, year } = thisMonth();
+function _monthFields(prefix, onChange, label = "Last month", key = "") {
+  const now = thisMonth();
+  const month = key ? Number(key.slice(5)) - 1 : now.month, year = key ? Number(key.slice(0, 4)) : now.year;
   const on = onChange ? ` data-on-change="${onChange}"` : "";
   return `<div class="grid-2">
-    <div class="field"><label>Last month</label><select class="input" id="${prefix}-month"${on}>${MONTHS.map((n, i) => `<option value="${i}"${i === month ? " selected" : ""}>${n}</option>`).join("")}</select></div>
+    <div class="field"><label>${label}</label><select class="input" id="${prefix}-month"${on}>${MONTHS.map((n, i) => `<option value="${i}"${i === month ? " selected" : ""}>${n}</option>`).join("")}</select></div>
     <div class="field"><label>Year</label><select class="input" id="${prefix}-year"${on}>${[year - 1, year, year + 1].map(y => `<option${y === year ? " selected" : ""}>${y}</option>`).join("")}</select></div>
   </div>`;
 }
@@ -193,6 +215,17 @@ function advanceCoverList(entries) {
     </div>`).join("");
 }
 
+/* After an undo the member holds the old house's advance again, so Move house must be able to use it. */
+async function _clearHouseAdvance(m, key) {
+  for (const r of await dbRentSince(_nextKey(key))) {
+    if (rentEntryFor(r.entries, m)?.house_advance == null) continue;
+    await _saveEntries(r.month_key, r.entries.map(e => {
+      if (!rentEntryFor([e], m)) return e;
+      const next = { ...e }; delete next.house_advance; return next;
+    }));
+  }
+}
+
 async function undoAdvanceCover(memberId) {
   if (!requireManager("undoAdvanceCover")) return;
   const key = monthKey(Number(_val("rent-year")), Number(_val("rent-month")));
@@ -218,6 +251,7 @@ async function undoAdvanceCover(memberId) {
         if (!e) throw new Error("That rent entry is gone — reload the page");
         e.advance_restoring = true;
         await _saveEntries(key, entries);
+        await _clearHouseAdvance(m, key);
         await dbSetAdvance(m.id, before);
         if (e.replaced_by) await dbRestoreMember(m.id);
         const undone = undoAdvance(e).entry;
@@ -254,7 +288,7 @@ async function previewMove() {
   const entries = await _rentEntries(key);
   const missing = here.filter(m => !Number(rentEntryFor(entries, m)?.rent || 0));
   if (missing.length) { toast(`Save ${monthLabelFromKey(key)} rent first — missing: ${missing.map(m => _decodeName(m.name)).join(", ")}`, "error"); return; }
-  const rows = planMove(here, entries);
+  const rows = planMove(here, entries, await dbRentSince(_nextKey(key)));
   closeModal();
   showConfirm({
     title: `Move house after ${monthLabelFromKey(key)}?`,
@@ -268,14 +302,15 @@ async function previewMove() {
 async function _saveMove(key) {
   try {
     const entries = await _rentEntries(key);
-    const rows = planMove(members.filter(m => memberActiveInMonth(m, key)), entries);
+    const rows = planMove(members.filter(m => memberActiveInMonth(m, key)), entries, await dbRentSince(_nextKey(key)));
     const next = entries.map(e => rows.find(r => rentEntryFor([e], r.member))?.entry || e);
     await _saveEntries(key, next);
     for (const r of rows) await _reduceAdvance(r);
+    await _saveEntries(key, next.map(e => Number(e.advance_used || 0) > 0 && !e.replaced_by && rows.some(r => rentEntryFor([e], r.member)) ? { ...e, advance_reduced: true } : e));
     await logAudit("update", "rent", key, `Moving house: advances used for ${monthLabelFromKey(key)} rent`);
     await _reloadMembers();
     loadRentMonth(); loadRentHistory();
-    openNewHouse(key);
+    await openNewHouse(_nextKey(key));
   } catch (e) { toast("Not finished: " + e.message + " — run Move house again", "error"); }
 }
 
@@ -285,56 +320,114 @@ function _typedAmount(id) {
   return Number.isFinite(v) ? round2(v) : null;
 }
 
-/* A reminder only: money handed back is recorded under Members → Return. */
+let _nh = { key: "", old: new Set(), list: [] }; // the open New house form
+
+/* Notes and totals. The note is a reminder only: money handed back is recorded under Members → Return. */
 function updateNewHouseNotes() {
-  members.forEach(m => {
+  let rents = 0, advances = 0;
+  _nh.list.forEach(m => {
     const out = document.getElementById("nh-note-" + m.id); if (!out) return;
-    const rent = _typedAmount("nh-rent-" + m.id), extra = round2((_typedAmount("nh-adv-" + m.id) || 0) - (rent || 0));
+    const rent = _typedAmount("nh-rent-" + m.id), adv = _nh.old.has(m.id) ? null : _typedAmount("nh-adv-" + m.id);
+    rents += rent || 0; advances += adv || 0;
+    if (_nh.old.has(m.id)) return;
+    const extra = round2((adv || 0) - (rent || 0));
     out.textContent = rent != null && extra > 0 ? `${fmtTk(extra)} more than rent` : "";
   });
+  const total = document.getElementById("nh-total");
+  if (total) total.textContent = `Total rent ${fmtTk(round2(rents))} · Total new advance ${fmtTk(round2(advances))}`;
 }
 
-function openNewHouse(lastKey) {
-  const [y, m] = lastKey.split("-").map(Number);
-  const key = monthKey(m === 12 ? y + 1 : y, m % 12);
+/* First month in the new house: where its advance is recorded, else the month after the last Move house. */
+async function _newHouseMonth() {
+  const { month, year } = thisMonth();
+  const from = month < 2 ? monthKey(year - 1, month + 10) : monthKey(year, month - 2);
+  const months = (await dbRentSince(from)).slice().reverse();
+  const saved = months.find(r => (r.entries || []).some(e => e.house_advance != null));
+  if (saved) return saved.month_key;
+  const moved = months.find(r => (r.entries || []).some(e => Number(e.advance_used || 0) > 0 && !e.replaced_by));
+  return _nextKey(moved ? moved.month_key : monthKey(year, month));
+}
+
+async function openNewHousePage() {
+  if (!requireManager("openNewHousePage")) return;
+  try { await _reloadMembers(); await openNewHouse(await _newHouseMonth()); }
+  catch (e) { toast("Error: " + e.message, "error"); }
+}
+
+/* Another first month: show what is saved for it, keeping anything typed so far. */
+async function reloadNewHouse() {
+  const typed = {};
+  _nh.list.forEach(m => ["nh-rent-", "nh-adv-"].forEach(p => {
+    const box = document.getElementById(p + m.id);
+    if (box && !box.disabled && box.value !== box.defaultValue) typed[p + m.id] = box.value;
+  }));
+  try {
+    await openNewHouse(_pickedMonth("nh"));
+    Object.entries(typed).forEach(([id, v]) => { const box = document.getElementById(id); if (box && !box.disabled) box.value = v; });
+    updateNewHouseNotes();
+  } catch (e) { toast("Error: " + e.message, "error"); }
+}
+
+async function openNewHouse(key) {
+  const since = await dbRentSince(key);
+  const entries = since.find(r => r.month_key === key)?.entries;
+  const list = members.filter(m => memberActiveInMonth(m, key));
+  const old = new Set(list.filter(m => isOldAdvance(m, key, since)).map(m => m.id));
+  _nh = { key, old, list };
   document.getElementById("modal-content").innerHTML = `
     <div class="modal-title">New house</div>
-    <div class="modal-sub">Rent from ${monthLabelFromKey(key)} and the advance held for each person. A blank box changes nothing. To hand back extra advance, use Return on the Members page.</div>
-    ${members.map(x => `<div style="margin-bottom:10px">
+    <div class="modal-sub">Rent from the first month there, and the new advance held for each person. A blank box changes nothing. To hand back extra advance, use Return on the Members page.</div>
+    ${_monthFields("nh", "reloadNewHouse()", "First month", key)}
+    ${list.map(x => `<div style="margin-bottom:10px">
       <div class="grid-2">
-        <div class="field"><label>${escapeHtml(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" data-on-input="updateNewHouseNotes()"/></div>
-        <div class="field"><label>Advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0" value="${Number(x.advance || 0) || ""}" data-on-input="updateNewHouseNotes()"/></div>
+        <div class="field"><label>${escapeHtml(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" value="${rentEntryFor(entries, x)?.rent ?? ""}" data-on-input="updateNewHouseNotes()"/></div>
+        <div class="field"><label>New advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0" value="${old.has(x.id) ? "" : Number(x.advance || 0) || ""}"${old.has(x.id) ? " disabled" : ""} data-on-input="updateNewHouseNotes()"/></div>
       </div>
-      <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:var(--text2)"></div>
+      <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:${old.has(x.id) ? "var(--red)" : "var(--text2)"}">${old.has(x.id) ? `${fmtTk(Number(x.advance))} from the old house is not used yet. Run Move house, or Return it on the Members page.` : ""}</div>
     </div>`).join("")}
+    <div id="nh-total" style="font-weight:600;margin-top:4px"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Later</button>
       <button class="btn btn-primary" data-on-click="saveNewHouse('${key}')">Save</button>
     </div>`;
   openModal();
+  updateNewHouseNotes();
 }
 
 /* Writes only the typed amounts, so saving the same form again is harmless. */
-async function saveNewHouse(key) {
+function saveNewHouse(key) { return runOnce("newhouse", null, () => _saveNewHouse(key)); }
+async function _saveNewHouse(key) {
   if (!requireManager("saveNewHouse")) return;
-  const rows = members.map(m => ({ m, rent: _typedAmount("nh-rent-" + m.id), advance: _typedAmount("nh-adv-" + m.id) }));
-  if (rows.some(r => r.rent < 0 || r.advance < 0)) { toast("Amounts can't be below 0", "error"); return; }
+  const typed = members.map(m => ({ id: m.id, rent: _typedAmount("nh-rent-" + m.id), advance: _typedAmount("nh-adv-" + m.id) }));
+  if (typed.some(r => r.rent < 0 || r.advance < 0)) { toast("Amounts can't be below 0", "error"); return; }
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   try {
+    await _reloadMembers();
+    const since = await dbRentSince(key);
+    const rows = typed.map(r => ({ ...r, m: members.find(x => x.id === r.id) })).filter(r => r.m);
+    const blocked = rows.filter(r => r.advance != null && isOldAdvance(r.m, key, since));
+    if (blocked.length) {
+      toast(`Use or return the old advance first: ${blocked.map(r => _decodeName(r.m.name)).join(", ")}`, "error"); return;
+    }
     const entries = await _rentEntries(key), changes = [];
     for (const { m, rent, advance } of rows) {
-      if (rent != null) {
-        let e = rentEntryFor(entries, m);
-        if (!e) { e = { member_id: m.id, name: m.name, paid: 0, status: "unpaid", notes: "" }; entries.push(e); }
-        e.rent = rent;
+      if (rent == null && !(advance > 0)) continue;
+      let e = rentEntryFor(entries, m);
+      if (!e) { e = { member_id: m.id, name: m.name, paid: 0, status: "unpaid", notes: "" }; entries.push(e); }
+      if (rent != null && rent !== e.rent) { e.rent = rent; e.status = _rentStatusOf(e); }
+      if (coverExceedsRent(e)) {
+        toast(`${_decodeName(m.name)}'s rent can't be lower than the ${fmtTk(e.advance_used)} covered by advance`, "error"); return;
       }
-      const old = round2(Number(m.advance || 0));
-      if (advance != null && advance !== old) {
-        await dbSetAdvance(m.id, advance);
-        changes.push(`${auditName(m.name)} ${auditTk(old)} → ${auditTk(advance)}`);
-      }
+      if (advance > 0) e.house_advance = advance;
     }
+    // the marks go first: a retry must not take a new advance for an old one
     await _saveEntries(key, entries);
+    for (const { m, advance } of rows) {
+      const old = round2(Number(m.advance || 0));
+      if (advance == null || advance === old) continue;
+      await dbSetAdvance(m.id, advance);
+      changes.push(`${auditName(m.name)} ${auditTk(old)} → ${auditTk(advance)}`);
+    }
     await logAudit("update", "rent", key, `New house: rent saved from ${monthLabelFromKey(key)}` + (changes.length ? `; advance ${changes.join(", ")}` : ""));
     await _reloadMembers();
     closeModal(); toast("Saved", "success");

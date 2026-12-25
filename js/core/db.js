@@ -80,6 +80,12 @@ async function dbRentBefore(key) {
     .eq("mess_id", messId()).lt("month_key", key).order("month_key", { ascending: false }).limit(12)) || [];
 }
 
+/* Rent of `key` and every later month, oldest first (house advance: js/manager/advance.js). */
+async function dbRentSince(key) {
+  return await mustRead(getClient().from("rent").select("month_key, entries")
+    .eq("mess_id", messId()).gte("month_key", key).order("month_key", { ascending: true })) || [];
+}
+
 /* ── Month Lock ── */
 async function isMonthLocked(key) {
   try {

@@ -6,10 +6,10 @@ import vm from "node:vm";
 
 const src = readFileSync(new URL("../../js/manager/advance.js", import.meta.url), "utf8");
 
-function setup(values, { a = 0, b = 0, failOn } = {}) {
-  const els = {}, saved = {}, logs = [], toasts = [], rent = [];
+function setup(values, { a = 0, b = 0, failOn, joinedA = "2026-01-01", rent = [], since = null } = {}) {
+  const els = {}, saved = {}, logs = [], toasts = [];
   const el = (id) => (els[id] ??= { value: values[id] ?? "", textContent: "", style: {}, dataset: {} });
-  const members = [{ id: "A", name: "A", advance: a }, { id: "B", name: "B", advance: b }];
+  const members = [{ id: "A", name: "A", advance: a, joined: joinedA }, { id: "B", name: "B", advance: b, joined: "2026-01-01" }];
   const chain = { select: () => chain, eq: () => chain, maybeSingle: () => null };
   const c = vm.createContext({
     members, console, window: {}, MONTHS: [], document: { getElementById: el },
@@ -19,7 +19,10 @@ function setup(values, { a = 0, b = 0, failOn } = {}) {
     requireManager: () => true, isMonthLocked: async () => false, toast: (m) => toasts.push(m),
     runOnce: (k, x, fn) => fn(), rentEntryFor: (es, m) => (es || []).find((e) => e.member_id === m.id) || null,
     mustRead: async () => ({ entries: rent }), messId: () => 1, getClient: () => ({ from: () => chain }),
-    dbSetAdvance: async (id, amt) => { if (failOn === id) { failOn = null; throw new Error("network"); } saved[id] = amt; },
+    dbSetAdvance: async (id, amt) => { if (failOn === id) { failOn = null; throw new Error("network"); } saved[id] = amt; members.find((m) => m.id === id).advance = amt; },
+    dbRentSince: async () => since || [{ month_key: "2027-01", entries: rent }], memberActiveInMonth: () => true,
+    thisMonth: () => ({ month: 11, year: 2026 }), _rentStatusOf: (e) => (e.paid >= e.rent && e.rent > 0 ? "paid" : e.paid > 0 ? "partial" : "unpaid"),
+    coverExceedsRent: (e) => Number(e.advance_used || 0) > Number(e.rent || 0),
     dbUpsertRent: async (m, y, k, entries) => { rent.splice(0, rent.length, ...entries); },
     logAudit: async (...x) => { logs.push(x); }, dbGetMembers: async () => members, buildInitialsMap() {},
     openModal() {}, closeModal() {}, loadRentMonth() {}, loadRentHistory() {},
@@ -32,7 +35,8 @@ test("an advance is saved in full even when that member's rent is blank", async 
   const s = setup({ "nh-rent-A": "4000", "nh-adv-A": "4000", "nh-adv-B": "4000" });
   await s.c.saveNewHouse("2027-01");
   assert.deepEqual(s.saved, { A: 4000, B: 4000 });
-  assert.deepEqual(s.rent.map((e) => [e.member_id, e.rent]), [["A", 4000]]);
+  assert.deepEqual(s.rent.map((e) => [e.member_id, e.rent]), [["A", 4000], ["B", undefined]]);
+  assert.deepEqual(s.rent.map((e) => e.house_advance), [4000, 4000]);
 });
 
 test("a retry after a failed save gives the same result and records no return", async () => {
@@ -44,13 +48,57 @@ test("a retry after a failed save gives the same result and records no return", 
   assert.equal(s.returns().length, 0);
 });
 
-test("the advance box starts with the saved amount, and a blank box changes nothing", async () => {
-  const s = setup({ "nh-rent-A": "4000" }, { a: 1000 });
-  s.c.openNewHouse("2026-12");
-  assert.match(s.el("modal-content").innerHTML, /id="nh-adv-A"[^>]*value="1000"/);
-  assert.match(s.el("modal-content").innerHTML, /id="nh-adv-B"[^>]*value=""/);
+test("an advance already recorded for this house is filled in, and a blank box changes nothing", async () => {
+  const s = setup({}, { a: 1000, rent: [{ member_id: "A", rent: 4500, paid: 0, house_advance: 1000 }] });
+  await s.c.openNewHouse("2027-01");
+  const html = s.el("modal-content").innerHTML;
+  assert.match(html, /id="nh-adv-A"[^>]*value="1000"/);
+  assert.match(html, /id="nh-rent-A"[^>]*value="4500"/);
+  assert.match(html, /id="nh-adv-B"[^>]*value=""/);
   await s.c.saveNewHouse("2027-01");
   assert.deepEqual(s.saved, {});
+});
+
+test("an unused old advance is locked in the form and refused on save", async () => {
+  const s = setup({ "nh-adv-A": "4500" }, { a: 4750 });
+  await s.c.openNewHouse("2027-01");
+  assert.match(s.el("modal-content").innerHTML, /<input[^>]*id="nh-adv-A"[^>]*disabled/);
+  assert.match(s.el("modal-content").innerHTML, /৳4750 from the old house/);
+  await s.c.saveNewHouse("2027-01");
+  assert.deepEqual(s.saved, {});
+  assert.equal(s.rent.length, 0);
+  assert.match(s.toasts[0], /old/);
+});
+
+test("a newcomer's advance from Add member is not an old one", async () => {
+  const s = setup({ "nh-adv-A": "4500" }, { a: 4000, joinedA: "2027-01-01" });
+  await s.c.saveNewHouse("2027-01");
+  assert.deepEqual(s.saved, { A: 4500 });
+});
+
+test("a mark from an earlier house does not unlock a later move", () => {
+  const s = setup({});
+  assert.equal(s.c.isOldAdvance({ id: "A", advance: 4500, joined: "2027-01-01" }, "2028-03", []), true);
+  assert.equal(s.c.isOldAdvance({ id: "A", advance: 0 }, "2028-03", []), false);
+});
+
+test("totals add up the boxes and leave out an unused old advance", async () => {
+  const s = setup({ "nh-rent-A": "4500", "nh-rent-B": "4500", "nh-adv-B": "4500" }, { a: 4750 });
+  await s.c.openNewHouse("2027-01");
+  assert.equal(s.el("nh-total").textContent, "Total rent ৳9000 · Total new advance ৳4500");
+});
+
+test("changing a paid month's rent updates its status", async () => {
+  const s = setup({ "nh-rent-A": "5000" }, { rent: [{ member_id: "A", rent: 4500, paid: 4500, status: "paid" }] });
+  await s.c.saveNewHouse("2027-01");
+  assert.equal(s.rent[0].status, "partial");
+});
+
+test("the button opens the first month of the new house", async () => {
+  const month = (since) => setup({}, { since }).c._newHouseMonth();
+  assert.equal(await month([]), "2027-01");
+  assert.equal(await month([{ month_key: "2026-11", entries: [{ advance_used: 1 }] }]), "2026-12");
+  assert.equal(await month([{ month_key: "2026-12", entries: [{ advance_used: 1, replaced_by: "x" }, { house_advance: 5 }] }]), "2026-12");
 });
 
 test("a negative amount is refused before anything is written", async () => {
@@ -61,8 +109,9 @@ test("a negative amount is refused before anything is written", async () => {
   assert.equal(s.toasts.length, 1);
 });
 
-test("the note shows only when the advance is more than a typed rent", () => {
+test("the note shows only when the advance is more than a typed rent", async () => {
   const s = setup({ "nh-rent-A": "4000", "nh-adv-A": "5000", "nh-adv-B": "5000" });
+  await s.c.openNewHouse("2027-01");
   s.c.updateNewHouseNotes();
   assert.equal(s.el("nh-note-A").textContent, "৳1000 more than rent");
   assert.equal(s.el("nh-note-B").textContent, "");
@@ -82,4 +131,11 @@ test("Return starts empty, shows what remains, and refuses an empty amount", asy
   s.el("ra-amt").value = "";
   await s.c.saveReturnAdvance("A");
   assert.deepEqual(s.saved, {});
+});
+
+test("undoing the old house's cover forgets the later new-house mark", async () => {
+  const later = [{ month_key: "2027-01", entries: [{ member_id: "A", house_advance: 4500, rent: 4500 }, { member_id: "B", house_advance: 4500 }] }];
+  const s = setup({}, { since: later });
+  await s.c._clearHouseAdvance({ id: "A" }, "2026-12");
+  assert.deepEqual(s.rent.map((e) => [e.member_id, e.house_advance]), [["A", undefined], ["B", 4500]]);
 });

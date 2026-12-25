@@ -633,7 +633,7 @@ function applyAdvance(entry, advance) {
 function undoAdvance(entry) {
   const restored = round2(Number(entry?.advance_used || 0));
   const next = { ...entry };
-  delete next.advance_used; delete next.advance_before; delete next.advance_restoring; delete next.replaced_by; delete next.replacement_advance;
+  delete next.advance_used; delete next.advance_before; delete next.advance_restoring; delete next.advance_reduced; delete next.replaced_by; delete next.replacement_advance;
   next.status = _rentStatusOf(next);
   return { entry: next, restored };
 }
@@ -646,7 +646,7 @@ function coverExceedsRent(row) {
 /* A rent sheet row being re-saved: the form doesn't show the advance fields, so keep them. */
 function mergeRentRow(old, row) {
   const next = { ...row };
-  ["advance_used", "advance_before", "advance_restoring", "replaced_by", "replacement_advance"].forEach(k => { if (old && old[k] != null) next[k] = old[k]; });
+  ["advance_used", "advance_before", "advance_restoring", "advance_reduced", "replaced_by", "replacement_advance", "house_advance"].forEach(k => { if (old && old[k] != null) next[k] = old[k]; });
   return next;
 }
 
