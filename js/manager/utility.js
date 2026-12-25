@@ -23,7 +23,6 @@ function renderRent(el) {
       <div id="rent-advance"></div>
       <div class="ent-foot" style="padding:14px 0 0;border-top:0">
         <button class="btn btn-ghost" data-on-click="openMoveHouse()">${ic("home")} Move house</button>
-        <button class="btn btn-ghost" data-on-click="openNewHousePage()">${ic("edit")} New house</button>
         <button class="btn btn-ghost" data-on-click="markAllRentPaid()">${ic("check")} Mark all paid</button>
         <button class="btn btn-primary" data-on-click="saveRent()">${ic("save")} Save rent</button>
       </div>

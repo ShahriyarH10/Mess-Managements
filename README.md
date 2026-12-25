@@ -49,7 +49,7 @@ The sandbox is an in-memory, PostgREST-style client (`js/demo/`) seeded with a f
 A member's advance (Members → Edit) is used as their rent for their last month.
 
 - **Replace** (Members): the leaver's advance covers their rent, the new member's advance fills their place.
-- **Move house** (Room Rent): every member's advance covers that month, then you enter the new rents and advances.
+- **Move house** (Room Rent): every member's advance covers that month, then you enter the new rents and advances. Press it again later to finish or correct them.
 - **Undo** is on the Room Rent page while the month is unlocked.
 
 Deploy: run `supabase/member-advance.sql` (after `security-hardening.sql` and `session-revocation.sql`), re-run `supabase/privilege-cleanup.sql`, and redeploy the `mm-auth` and `scan-receipt` functions.

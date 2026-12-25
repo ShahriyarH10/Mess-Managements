@@ -25,3 +25,7 @@ amount, so entering the new advance early lost the old one, and running Move hou
 - The mark is saved before the advance, so a failed save can be retried.
 - Move house marks covered entries `advance_reduced` once the member's advance is lowered. It takes nothing from
   a member with that mark or with a later `house_advance`.
+
+## Update 2026-12-26: one button
+The New house button is gone. Move house opens the last-month step while an old advance is waiting to be used,
+otherwise the new rent and advance form. Advance left over after the last-month step does not reopen that step.

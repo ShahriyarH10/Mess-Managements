@@ -63,7 +63,7 @@ test("an unused old advance is locked in the form and refused on save", async ()
   const s = setup({ "nh-adv-A": "4500" }, { a: 4750 });
   await s.c.openNewHouse("2027-01");
   assert.match(s.el("modal-content").innerHTML, /<input[^>]*id="nh-adv-A"[^>]*disabled/);
-  assert.match(s.el("modal-content").innerHTML, /৳4750 from the old house/);
+  assert.match(s.el("modal-content").innerHTML, /৳4750 is left from the old house/);
   await s.c.saveNewHouse("2027-01");
   assert.deepEqual(s.saved, {});
   assert.equal(s.rent.length, 0);
@@ -138,4 +138,32 @@ test("undoing the old house's cover forgets the later new-house mark", async () 
   const s = setup({}, { since: later });
   await s.c._clearHouseAdvance({ id: "A" }, "2026-12");
   assert.deepEqual(s.rent.map((e) => [e.member_id, e.house_advance]), [["A", undefined], ["B", 4500]]);
+});
+
+test("Move house opens the step that is still to do", async () => {
+  const title = async (opts) => {
+    const s = setup({}, opts);
+    await s.c.openMoveHouse();
+    return s.el("modal-content").innerHTML.match(/modal-title">([^<]*)/)[1];
+  };
+  const LAST = "Move house: last month here", NEW = "Move house: new rent and advance";
+  const dec = (...entries) => ({ month_key: "2026-12", entries }), jan = (...entries) => ({ month_key: "2027-01", entries });
+  const used = (id, reduced = true) => ({ member_id: id, rent: 4750, advance_used: 4750, ...(reduced && { advance_reduced: true }) });
+
+  assert.equal(await title({ a: 5000, b: 5000, since: [] }), LAST, "not moved");
+  assert.equal(await title({ since: [] }), NEW, "nobody has an advance");
+  assert.equal(await title({ a: 250, since: [dec(used("A"), used("B"))] }), NEW, "moved, some left over");
+  assert.equal(await title({ b: 5000, since: [dec(used("A"), { member_id: "B", rent: 4750, paid: 4750 })] }), NEW, "moved, B had already paid");
+  assert.equal(await title({ b: 5000, since: [dec(used("A", false), used("B", false))] }), LAST, "stopped half way");
+  assert.equal(await title({ a: 4500, b: 4500, since: [dec(used("A"), used("B")), jan({ member_id: "A", house_advance: 4500 }, { member_id: "B", house_advance: 4500 })] }), NEW, "new advances saved");
+  assert.equal(await title({ a: 4500, b: 5000, since: [jan({ member_id: "A", house_advance: 4500 })] }), LAST, "only the newcomer is saved");
+});
+
+test("the form links back to the old advance only while there is one", async () => {
+  const s = setup({}, { a: 5000 });
+  await s.c.openNewHouse("2027-01");
+  assert.match(s.el("modal-content").innerHTML, /openMoveLastMonth\('2026-12'\)/);
+  const none = setup({});
+  await none.c.openNewHouse("2027-01");
+  assert.doesNotMatch(none.el("modal-content").innerHTML, /openMoveLastMonth/);
 });

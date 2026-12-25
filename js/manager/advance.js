@@ -66,6 +66,11 @@ function _nextKey(key) {
   return monthKey(m === 12 ? y + 1 : y, m % 12);
 }
 
+function _prevKey(key) {
+  const [y, m] = key.split("-").map(Number);
+  return m === 1 ? monthKey(y - 1, 11) : monthKey(y, m - 2);
+}
+
 /* ── Shared reads / writes ── */
 async function _rentEntries(key) {
   const rec = await mustRead(getClient().from("rent").select("entries").eq("mess_id", messId()).eq("month_key", key).maybeSingle());
@@ -265,13 +270,34 @@ async function undoAdvanceCover(memberId) {
   });
 }
 
-/* ── Move house ── */
-function openMoveHouse() {
+/* ── Move house: one button, two steps ──
+   Step 1 uses the old advances for the last month's rent; step 2 (openNewHouse) records the new rent
+   and advance. Step 1 is skipped when no old advance is waiting to be used. */
+async function openMoveHouse() {
   if (!requireManager("openMoveHouse")) return;
+  try {
+    await _reloadMembers();
+    const key = await _newHouseMonth(), last = _prevKey(key);
+    const months = await dbRentSince(last);
+    if (oldAdvanceWaiting(members, key, months)) openMoveLastMonth(last);
+    else await openNewHouse(key);
+  } catch (e) { toast("Error: " + e.message, "error"); }
+}
+
+/* Old advances are held and step 1 has not finished (it writes its advance_reduced marks last, all together).
+   What it left over, e.g. for someone who had already paid, is not waiting: it gets returned. */
+function oldAdvanceWaiting(list, key, months) {
+  const last = months.find(r => r.month_key === _prevKey(key))?.entries;
+  const since = months.filter(r => r.month_key >= key);
+  return !(last || []).some(e => e.advance_reduced) && list.some(m => isOldAdvance(m, key, since));
+}
+
+function openMoveLastMonth(key) {
+  if (!requireManager("openMoveLastMonth")) return;
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">Move house</div>
-    <div class="modal-sub">Everyone's advance covers their rent for the last month in this house. Save that month's rent first.</div>
-    ${_monthFields("mv")}
+    <div class="modal-title">Move house: last month here</div>
+    <div class="modal-sub">Everyone's advance covers their rent for the last month in this house. Save that month's rent first. Next you enter the new house's rent and advance.</div>
+    ${_monthFields("mv", "", "Last month", key)}
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button>
       <button class="btn btn-primary" data-on-click="previewMove()">Preview</button>
@@ -320,7 +346,7 @@ function _typedAmount(id) {
   return Number.isFinite(v) ? round2(v) : null;
 }
 
-let _nh = { key: "", old: new Set(), list: [] }; // the open New house form
+let _nh = { key: "", old: new Set(), list: [] }; // the open new rent and advance form
 
 /* Notes and totals. The note is a reminder only: money handed back is recorded under Members → Return. */
 function updateNewHouseNotes() {
@@ -348,12 +374,6 @@ async function _newHouseMonth() {
   return _nextKey(moved ? moved.month_key : monthKey(year, month));
 }
 
-async function openNewHousePage() {
-  if (!requireManager("openNewHousePage")) return;
-  try { await _reloadMembers(); await openNewHouse(await _newHouseMonth()); }
-  catch (e) { toast("Error: " + e.message, "error"); }
-}
-
 /* Another first month: show what is saved for it, keeping anything typed so far. */
 async function reloadNewHouse() {
   const typed = {};
@@ -375,7 +395,7 @@ async function openNewHouse(key) {
   const old = new Set(list.filter(m => isOldAdvance(m, key, since)).map(m => m.id));
   _nh = { key, old, list };
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">New house</div>
+    <div class="modal-title">Move house: new rent and advance</div>
     <div class="modal-sub">Rent from the first month there, and the new advance held for each person. A blank box changes nothing. To hand back extra advance, use Return on the Members page.</div>
     ${_monthFields("nh", "reloadNewHouse()", "First month", key)}
     ${list.map(x => `<div style="margin-bottom:10px">
@@ -383,11 +403,12 @@ async function openNewHouse(key) {
         <div class="field"><label>${escapeHtml(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" value="${rentEntryFor(entries, x)?.rent ?? ""}" data-on-input="updateNewHouseNotes()"/></div>
         <div class="field"><label>New advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0" value="${old.has(x.id) ? "" : Number(x.advance || 0) || ""}"${old.has(x.id) ? " disabled" : ""} data-on-input="updateNewHouseNotes()"/></div>
       </div>
-      <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:${old.has(x.id) ? "var(--red)" : "var(--text2)"}">${old.has(x.id) ? `${fmtTk(Number(x.advance))} from the old house is not used yet. Run Move house, or Return it on the Members page.` : ""}</div>
+      <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:${old.has(x.id) ? "var(--red)" : "var(--text2)"}">${old.has(x.id) ? `${fmtTk(Number(x.advance))} is left from the old house. Return it on the Members page before entering a new advance.` : ""}</div>
     </div>`).join("")}
     <div id="nh-total" style="font-weight:600;margin-top:4px"></div>
     <div class="modal-footer">
       <button class="btn btn-ghost" data-on-click="closeModal()">Later</button>
+      ${old.size ? `<button class="btn btn-ghost" data-on-click="openMoveLastMonth('${_prevKey(key)}')">Use old advance</button>` : ""}
       <button class="btn btn-primary" data-on-click="saveNewHouse('${key}')">Save</button>
     </div>`;
   openModal();
