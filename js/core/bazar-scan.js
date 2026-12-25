@@ -23,6 +23,13 @@ function bazarScanButton(ctx) {
   </label>`;
 }
 
+/* Shown under the button, before a photo is picked: on Google's free tier photos may be
+   used by Google. Not in the sandbox, where the photo never leaves the browser. */
+function bazarScanNotice() {
+  if (MM_MODE === "demo") return "";
+  return `<div class="bzs-tip">${ic("info")} Photos are read by Google and may be used to improve its products. Hide names and phone numbers.</div>`;
+}
+
 async function onBazarReceiptPicked(input, ctx) {
   const file = input?.files?.[0];
   if (input) input.value = "";             // so picking the same photo again still fires

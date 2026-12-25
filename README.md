@@ -376,7 +376,7 @@ supabase functions deploy scan-receipt --no-verify-jwt   # only for receipt scan
 |---|---|
 | `MM_JWT_SECRET` | The project's **Legacy JWT secret** (Settings → API → JWT Settings). Copy it, don't change it |
 | `PUSH_HOOK_SECRET` | A long random value, e.g. from `openssl rand -hex 32` |
-| `ANTHROPIC_API_KEY` | Only for receipt scanning |
+| `GEMINI_API_KEY` | Only for receipt scanning (free key from [Google AI Studio](https://aistudio.google.com)) |
 
 Then give the database the same push secret, in **SQL Editor**:
 
@@ -455,7 +455,7 @@ MessManager-v6/
         ├── mm-auth/
         │   └── index.ts                   # Edge Function: server sign-in, create mess, change password
         ├── scan-receipt/
-        │   └── index.ts                   # Edge Function: reads a bazar receipt photo (Claude API)
+        │   └── index.ts                   # Edge Function: reads a bazar receipt photo (Gemini API)
         └── sign-session-jwt/
             └── index.ts                   # Retired (answers 410) — deploy or delete it
 ```
@@ -624,11 +624,11 @@ The route guards are a UX layer. In live mode real enforcement is Supabase RLS (
 
 Managers (**Bazar Entry**) and members (**Bazar Log**) can press **Scan receipt**, pick a photo of a shop receipt or a handwritten bazar list (Bangla or English), check and edit what was read (items, total, date, who paid), and save. Nothing is saved until they press **Save bazar**. The amount is added to, or replaces, that member's bazar for the day. The item list is kept in the audit log. The photo is stored only if the user ticks **Share this photo to help improve scanning** (see below).
 
-The photo is read by the `scan-receipt` Edge Function using the Claude API. To turn it on:
+The photo is read by the `scan-receipt` Edge Function using Google's Gemini API (`gemini-3.5-flash-lite`, free tier). On the free tier Google may use the photos to improve its products and reviewers may see them, so the app shows a notice under the scan button. To turn it on:
 
-1. Run `supabase/receipt-scans.sql` (one empty table, used for the daily limits: 30 scans per member and 150 per mess every 24 hours).
+1. Run `supabase/receipt-scans.sql` (one empty table, used for the daily limits: 30 scans per member, 150 per mess and 400 in total every 24 hours).
 2. Deploy the function: `supabase functions deploy scan-receipt --no-verify-jwt`
-3. Dashboard → Edge Functions → Secrets: add `ANTHROPIC_API_KEY` (from console.anthropic.com). It also uses `MM_JWT_SECRET`, which is already set for `mm-auth`.
+3. Dashboard → Edge Functions → Secrets: add `GEMINI_API_KEY`, created at [aistudio.google.com](https://aistudio.google.com) in a project **without billing**, so it can never cost anything. Check the model's requests per day there and set `GEMINI_DAILY_LIMIT` a little below it (default 400). When the free scans run out, people enter the bazar by hand. It also uses `MM_JWT_SECRET`, which is already set for `mm-auth`.
 
 The function only accepts the signed session token from `mm-auth`, so `mm-auth` (Security Step 1) must be deployed first. In the sandbox (`#/demo`), scanning shows a sample reading and makes no network call.
 

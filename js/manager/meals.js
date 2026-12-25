@@ -302,6 +302,7 @@ function renderBazar(el) {
         </div>
         <div class="ent-pills">${bazarScanButton("mgr")}<span class="ent-pill ent-g">Day total <b id="bazar-tot">৳0</b></span></div>
       </div>
+      ${bazarScanNotice()}
       <div class="ent-grid ent-grid-bz" id="bazar-grid"></div>
       <div class="ent-foot">
         <button class="btn btn-ghost" data-on-click="clearBazar()">Clear</button>

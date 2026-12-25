@@ -388,6 +388,7 @@ async function renderMyBazar(el) {
       <div class="card ml-form">
         <div class="dk-card-title"><span>Add bazar</span>${bazarScanButton("me")}</div>
         <div class="bzs-tip">${ic("receipt")} Have a receipt? Scan it and check the amount before saving.</div>
+        ${bazarScanNotice()}
         <div class="field">
           <label>Date</label>
           <div class="ml-date">

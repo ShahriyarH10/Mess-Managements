@@ -18,19 +18,23 @@
 //
 // Only signed-in mess members can call it (the mm-auth session token is verified
 // here), and calls are limited per member and per mess (supabase/receipt-scans.sql).
-// The photo is sent to Anthropic's API and is not stored anywhere by the app.
+// The photo is sent to Google's Gemini API and is not stored anywhere by the app. On
+// Google's free tier, Google may use it to improve its products and reviewers may see it:
+// the app says so next to the scan button (bazarScanNotice in js/core/bazar-scan.js).
 //
 // DEPLOY:   supabase functions deploy scan-receipt --no-verify-jwt
 //           (the token is a custom mm-auth JWT, checked below)
 // SECRETS (Dashboard → Edge Functions → Secrets):
-//   ANTHROPIC_API_KEY  = your Claude API key (console.anthropic.com)
+//   GEMINI_API_KEY     = key from aistudio.google.com, in a Google project WITHOUT billing
+//   GEMINI_DAILY_LIMIT = optional, scans per 24 hours across ALL messes (default 400). Keep it
+//                        a little below the requests/day AI Studio shows for the model
+//   GEMINI_MODEL       = optional, default gemini-3.5-flash-lite
 //   MM_JWT_SECRET      = already set for mm-auth (the same value)
 //   MM_JWT_PRIVATE_JWK = the same value as for mm-auth, if it signs with ES256
 //   MM_ALLOWED_ORIGINS = optional, the same value as for mm-auth (see withCors)
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided to edge functions automatically.
 // Run supabase/receipt-scans.sql (and receipt-training.sql for sharing) once before deploying.
 
-import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 /* ── Session check ───────────────────────────────────────────────────────────
@@ -154,13 +158,14 @@ type MediaType = typeof MEDIA_TYPES[number];
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const anthropic = new Anthropic();       // reads ANTHROPIC_API_KEY
+const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") || "";
+const GEMINI_MODEL = Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite";
 
 /* ── Session token check: verifySession() above (same code as mm-auth). Besides the
    signature it checks the database, so a removed member, a changed password or role,
-   or a signed-out session can't keep using (and paying for) receipt scans. ── */
+   or a signed-out session can't keep using receipt scans. ── */
 
-/* ── What Claude must return (structured output, validated by the API) ── */
+/* ── What Gemini must return (structured output; checked again by cleanReceipt) ── */
 const RECEIPT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -198,6 +203,82 @@ The photo can be a printed supermarket receipt, a handwritten shop memo, or a me
 - date: if the year is missing, pick the year that puts the date closest to, and not after, today's date given in the request. Use an empty string when no date is visible.
 - Do not guess unreadable numbers. Leave an unreadable line out and say so in notes, and lower confidence.
 - If the photo is not a receipt or list of purchases, set is_receipt to false and return no items.`;
+
+/* ── gemini ── */
+// Pure: nothing outside this block is used, so tests/unit/scan-receipt.test.mjs can run it.
+type Ask = { key: string; model: string; system: string; schema: unknown; image: string; mediaType: string; today: string };
+type Answer = { raw: unknown } | { error: string; status: number; log: string };
+
+async function askGemini(o: Ask, fetchFn: typeof fetch = fetch): Promise<Answer> {
+  const fail = (error: string, status: number, log: string): Answer => ({ error, status, log });
+  let res: Response, text: string;
+  try {
+    res = await fetchFn("https://generativelanguage.googleapis.com/v1beta/interactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": o.key },
+      body: JSON.stringify({
+        model: o.model,
+        store: false,
+        system_instruction: o.system,
+        input: [
+          { type: "image", data: o.image, mime_type: o.mediaType },
+          { type: "text", text: `Today's date is ${o.today}. Read this receipt.` },
+        ],
+        response_format: { type: "text", mime_type: "application/json", schema: o.schema },
+        generation_config: { thinking_level: "low", max_output_tokens: 16000 },
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    text = await res.text();
+  } catch (e) {
+    return fail("The reader is unavailable right now. Try again shortly.", 502, `request failed: ${(e as Error).message}`);
+  }
+
+  if (!res.ok) {
+    const log = `Gemini ${res.status}: ${text.slice(0, 500)}`;
+    if (res.status === 429) {
+      return /quota_exceeded|per ?day/i.test(text)
+        ? fail("Today's free scans are used up. Enter this one by hand.", 429, log)
+        : fail("The reader is busy. Try again in a minute, or enter it by hand.", 503, log);
+    }
+    if ([401, 402, 403, 404].includes(res.status) || /api[ _]key/i.test(text)) {
+      return fail("Receipt scanning is not set up on the server yet", 500, log);
+    }
+    if (res.status === 400) return fail("This photo couldn't be read. Try a JPG or PNG.", 400, log);
+    return fail("The reader is unavailable right now. Try again shortly.", 502, log);
+  }
+
+  try {
+    const body = JSON.parse(text);
+    if (body.status === "incomplete") return fail("This receipt is too long to read in one go. Enter it by hand.", 422, "output cut off");
+    const out = (body.steps ?? [])
+      .filter((s: any) => s?.type === "model_output")
+      .flatMap((s: any) => s.content ?? [])
+      .map((c: any) => (c?.type === "text" ? c.text : ""))
+      .join("");
+    if (body.status !== "completed" || !out) {
+      return fail("This photo couldn't be read. Enter the amount by hand.", 422, `no output, status ${body.status}`);
+    }
+    return { raw: JSON.parse(out) };
+  } catch (e) {
+    return fail("No result. Try a clearer photo.", 502, `unreadable answer: ${(e as Error).message}`);
+  }
+}
+
+type Counts = { member: number; mess: number; app: number };
+/* Counts include the scan being asked for. "" = allowed. */
+function limitError(n: Counts, max: Counts): string {
+  if (n.member > max.member) return `You've scanned ${max.member} receipts today. Enter this one by hand or try tomorrow.`;
+  if (n.mess > max.mess) return "Your mess has reached today's receipt-scan limit. Enter this one by hand.";
+  if (n.app > max.app) return "Today's free scans are used up. Enter this one by hand.";
+  return "";
+}
+
+function dailyCap(v: string | undefined): number {
+  const n = Math.floor(Number(v));
+  return n > 0 ? n : 400;
+}
+/* ── end gemini ── */
 
 /* ── Training contributions ── */
 const str = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, max);
@@ -307,69 +388,50 @@ async function handle(req: Request): Promise<Response> {
   const today = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today)
     ? body.today : new Date().toISOString().slice(0, 10);
 
-  // 3. Daily limits (each scan costs money). Counted before the call, so failed scans count too.
+  if (!GEMINI_API_KEY) {
+    console.error("scan-receipt: GEMINI_API_KEY is not set");
+    return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
+  }
+
+  // 3. Daily limits (Google's free quota is shared by every mess).
   // Record the scan BEFORE counting, so parallel requests can't all slip under the limit.
   // Fail closed: if the scan can't be recorded, the limit can't be enforced either.
-  const rec = await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId });
+  const rec = await db.from("receipt_scans").insert({ mess_id: messId, member_id: memberId }).select("id").single();
   if (rec.error) {
     console.error("scan-receipt: could not record scan", rec.error.message);
     return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
   }
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-  const [mine, mess] = await Promise.all([
-    db.from("receipt_scans").select("id", { count: "exact", head: true }).eq("member_id", memberId).gte("created_at", since),
-    db.from("receipt_scans").select("id", { count: "exact", head: true }).eq("mess_id", messId).gte("created_at", since),
+  const recent = () => db.from("receipt_scans").select("id", { count: "exact", head: true }).gte("created_at", since);
+  const [mine, mess, app] = await Promise.all([
+    recent().eq("member_id", memberId), recent().eq("mess_id", messId), recent(),
   ]);
-  if (mine.error || mess.error) {
-    console.error("scan-receipt: limit check failed", mine.error?.message || mess.error?.message);
+  const countErr = mine.error || mess.error || app.error;
+  if (countErr) {
+    console.error("scan-receipt: limit check failed", countErr.message);
     return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
   }
-  if ((mine.count ?? 0) > PER_MEMBER_PER_DAY) return json({ error: `You've scanned ${PER_MEMBER_PER_DAY} receipts today. Enter this one by hand or try tomorrow.` }, 429);
-  if ((mess.count ?? 0) > PER_MESS_PER_DAY) return json({ error: "Your mess has reached today's receipt-scan limit. Enter this one by hand." }, 429);
+  const over = limitError(
+    { member: mine.count ?? 0, mess: mess.count ?? 0, app: app.count ?? 0 },
+    { member: PER_MEMBER_PER_DAY, mess: PER_MESS_PER_DAY, app: dailyCap(Deno.env.get("GEMINI_DAILY_LIMIT")) },
+  );
+  if (over) {
+    // Never reached Google, so don't count it: otherwise retries would use up everyone's scans.
+    await db.from("receipt_scans").delete().eq("id", rec.data.id);
+    return json({ error: over }, 429);
+  }
 
   // 4. Read the receipt
-  try {
-    const response = await anthropic.beta.messages.create({
-      model: "claude-opus-5-5",
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: { type: "json_schema", schema: RECEIPT_SCHEMA } },
-      system: SYSTEM,
-      messages: [{
-        role: "user",
-        content: [
-          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-          { type: "text", text: `Today's date is ${today}. Read this receipt.` },
-        ],
-      }],
-    });
-
-    if (response.stop_reason === "refusal") return json({ error: "This photo couldn't be read. Enter the amount by hand." }, 422);
-    if (response.stop_reason === "max_tokens") return json({ error: "This receipt is too long to read in one go. Enter it by hand." }, 422);
-    const text = response.content.find(b => b.type === "text");
-    if (!text || text.type !== "text") return json({ error: "No result. Try a clearer photo." }, 502);
-
-    // The photo's text steers the model, so treat its output as untrusted: same
-    // shape, lengths and number ranges as a training label, nothing else passes.
-    const receipt = cleanReceipt(JSON.parse(text.text), true);
-    if (!receipt) return json({ error: "No result. Try a clearer photo." }, 502);
-    return json({ receipt });
-  } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: "The reader is busy. Try again in a minute." }, 503);
-    if (e instanceof Anthropic.AuthenticationError) {
-      console.error("scan-receipt: ANTHROPIC_API_KEY is missing or invalid");
-      return json({ error: "Receipt scanning is not set up on the server yet" }, 500);
-    }
-    if (e instanceof Anthropic.BadRequestError) {
-      console.error("scan-receipt: bad request", e.message);
-      return json({ error: "This photo couldn't be read. Try a JPG or PNG." }, 400);
-    }
-    if (e instanceof Anthropic.APIError) {
-      console.error(`scan-receipt: API error ${e.status}`, e.message);
-      return json({ error: "The reader is unavailable right now. Try again shortly." }, 502);
-    }
-    console.error("scan-receipt:", (e as Error).message);
-    return json({ error: "Something went wrong reading the receipt" }, 500);
+  const answer = await askGemini({
+    key: GEMINI_API_KEY, model: GEMINI_MODEL, system: SYSTEM, schema: RECEIPT_SCHEMA, image, mediaType, today,
+  });
+  if ("error" in answer) {
+    console.error("scan-receipt:", answer.log);
+    return json({ error: answer.error }, answer.status);
   }
+  // The photo's text steers the model, so treat its output as untrusted: same
+  // shape, lengths and number ranges as a training label, nothing else passes.
+  const receipt = cleanReceipt(answer.raw, true);
+  if (!receipt) return json({ error: "No result. Try a clearer photo." }, 502);
+  return json({ receipt });
 }

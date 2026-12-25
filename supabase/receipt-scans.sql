@@ -3,8 +3,9 @@
 --  Run in Supabase: Dashboard → SQL Editor → Run. Safe to re-run.
 --  Creates one new, empty table and doesn't touch any existing data.
 --
---  Each receipt scan calls a paid AI API, so scan-receipt records every
---  scan here and refuses more than 30 per member or 150 per mess in 24 hours.
+--  Every scan uses Google's free daily quota, which all messes share, so
+--  scan-receipt records every scan here and refuses more than 30 per member,
+--  150 per mess or 400 in total (GEMINI_DAILY_LIMIT) in 24 hours.
 --  Photos are NOT stored: only who scanned, and when.
 --  Only the function (service role) uses this table. Browsers get no access
 --  (RLS on, no policies).
@@ -18,6 +19,7 @@ create table if not exists receipt_scans (
 );
 create index if not exists idx_receipt_scans_member on receipt_scans (member_id, created_at);
 create index if not exists idx_receipt_scans_mess   on receipt_scans (mess_id, created_at);
+create index if not exists idx_receipt_scans_created on receipt_scans (created_at);
 alter table receipt_scans enable row level security;
 revoke all on receipt_scans from anon, authenticated;
 
