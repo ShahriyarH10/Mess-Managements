@@ -26,7 +26,7 @@
 
 /* Mobile landing nav drawer */
 .land-nav-hamburger{display:none;background:none;border:1px solid var(--border2);border-radius:var(--radius-sm);width:34px;height:34px;cursor:pointer;color:var(--text2);align-items:center;justify-content:center;transition:all .2s;margin-left:4px;}
-.land-nav-hamburger:hover{color:var(--accent);border-color:var(--accent);}
+.land-nav-hamburger:hover{color:var(--accent-text);border-color:var(--accent);}
 /* Show hamburger on landing mobile (after the base rule so it wins) */
 @media(max-width:900px){ .land-nav-hamburger{display:flex;} }
 .land-mobile-drawer{display:none;position:fixed;inset:0;z-index:200;}
@@ -119,6 +119,10 @@
   .month-sel{flex-wrap:wrap;gap:8px;}
   .month-sel label{font-size:12px;}
   .month-sel .input{flex:1;min-width:100px;}
+  /* caption on its own line, then month + year side by side ("Year" stays for screen readers) */
+  .month-sel label:first-child{flex-basis:100%;}
+  .month-sel label:not(:first-child){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+  .month-sel select[id$="-month"]{min-width:138px;}
   .date-row{flex-wrap:wrap;}
   .date-row .input{flex:1;min-width:140px;}
 

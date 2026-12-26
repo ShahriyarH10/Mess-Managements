@@ -170,7 +170,7 @@ async function loadAbsenceCalendar() {
         const col = avatarCol(m.id); // hash on member ID for stable colors
         const borderStyle = entry.source === "meal_zero" ? "dashed" : "solid";
         const label = avFace(m.id, m.name); // photo, else collision-aware initials
-        return `<div title="${escapeHtml(m.name)}${entry.source === "meal_zero" ? " (from meal entry)" : " (marked absent)"}"
+        return `<div title="${safeText(m.name)}${entry.source === "meal_zero" ? " (from meal entry)" : " (marked absent)"}"
           style="width:24px;height:24px;border-radius:50%;background:${col.bg};color:${col.fg};
                  display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;
                  border:2px ${borderStyle} ${borderColor};flex-shrink:0;box-shadow:0 1px 3px rgba(0,0,0,.15)">${label}</div>`;
@@ -207,7 +207,7 @@ async function loadAbsenceCalendar() {
         // Past day with no meal data logged at all — show "No data", NOT "All ate"
         content = `<div style="font-size:9px;color:var(--text3);margin-top:5px;opacity:.6;font-style:italic">No data</div>`;
       } else if (isToday) {
-        content = `<div style="font-size:9px;color:var(--accent);margin-top:5px;font-weight:600">Today</div>`;
+        content = `<div style="font-size:9px;color:var(--accent-text);margin-top:5px;font-weight:600">Today</div>`;
       } else {
         content = `<div style="font-size:9px;color:var(--text3);margin-top:5px;opacity:.4">—</div>`;
       }
@@ -303,7 +303,7 @@ async function loadAbsenceCalendar() {
               return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px;display:flex;align-items:flex-start;gap:8px">
                 <div style="width:28px;height:28px;border-radius:50%;background:${col.bg};color:${col.fg};display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;flex-shrink:0">${avFace(m.id, m.name)}</div>
                 <div style="min-width:0">
-                  <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(m.name)}</div>
+                  <div style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${safeText(m.name)}</div>
                   <div style="font-size:10px;color:var(--text3);margin-top:3px;display:flex;flex-direction:column;gap:1px">
                     ${allOffDays   > 0 ? `<span style="color:var(--red)">All off: ${allOffDays}d</span>` : ""}
                     ${dayOffDays   > 0 ? `<span style="color:var(--c-day)">${ic("sun")} Day off: ${dayOffDays}d</span>` : ""}
@@ -620,7 +620,7 @@ async function renderMessRules(el, isManager) {
               <button class="ml-chip" data-on-click="insertMd('## ','')" title="Heading">Heading</button>
               <button class="ml-chip" data-on-click="insertMd('- ','')" title="Bullet">• List</button>
             </div>
-            <textarea class="input mr-mono" id="mr-rules" rows="13" placeholder="## House rules&#10;&#10;- No guests after 11pm&#10;- Clean dishes right away&#10;- **Rent by the 5th of every month**" data-on-input="updateRulesPreview();markRulesDirty()">${v("rules_text")}</textarea>
+            <textarea class="input mr-mono" id="mr-rules" aria-label="House rules" rows="13" placeholder="## House rules&#10;&#10;- No guests after 11pm&#10;- Clean dishes right away&#10;- **Rent by the 5th of every month**" data-on-input="updateRulesPreview();markRulesDirty()">${v("rules_text")}</textarea>
           </div>
           <div id="mr-pane-preview" style="display:none">
             <div id="mr-preview" class="md-body mr-preview">${renderMarkdown(rules?.rules_text||"") || '<span style="color:var(--text3)">Nothing written yet.</span>'}</div>
@@ -911,7 +911,7 @@ function drawAnalytics() {
         ${memRows.map(r => {
           const col = avatarCol(r.i);
           return `<div class="an-mem-row">
-            <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(r.m.id, r.m.name)}</span><span class="an-mem-name">${escapeHtml(r.m.name)}</span></div>
+            <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(r.m.id, r.m.name)}</span><span class="an-mem-name">${safeText(r.m.name)}</span></div>
             <div class="an-mem-bars">
               <div class="dk-bar"><i style="width:${Math.round((r.bz / memMax) * 100)}%;background:var(--c-bazar)"></i></div>
               <div class="dk-bar"><i style="width:${Math.round((r.cost / memMax) * 100)}%;background:var(--c-meal)"></i></div>

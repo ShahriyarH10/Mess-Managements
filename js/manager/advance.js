@@ -107,17 +107,17 @@ async function openReplaceFlow(id) {
   if (!requireManager("openReplaceFlow")) return;
   const m = members.find(x => x.id === id); if (!m) return;
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">Replace ${escapeHtml(m.name)}</div>
+    <div class="modal-title">Replace ${safeText(m.name)}</div>
     <div class="modal-sub">Their advance covers their last month's rent. The new member's advance fills their place in that month.</div>
     ${_monthFields("rx", `loadReplaceRent('${m.id}')`)}
-    <div class="field"><label>${escapeHtml(m.name)}'s rent that month</label><input type="number" class="input" id="rx-rent" min="0"/></div>
+    <div class="field"><label>${safeText(m.name)}'s rent that month</label><input type="number" class="input" id="rx-rent" min="0"/></div>
     <div class="field"><label>New member's full name *</label><input type="text" class="input" id="rx-name"/></div>
     <div class="grid-2">
       <div class="field"><label>Username *</label><input type="text" class="input" id="rx-user"/></div>
       <div class="field"><label>Password *</label><input type="password" class="input" id="rx-pass" placeholder="Min 8 characters" autocomplete="new-password"/></div>
     </div>
     <div class="grid-2">
-      <div class="field"><label>Room</label><input type="text" class="input" id="rx-room" value="${escapeHtml(m.room || "")}"/></div>
+      <div class="field"><label>Room</label><input type="text" class="input" id="rx-room" value="${safeText(m.room || "")}"/></div>
       <div class="field"><label>Phone</label><input type="text" class="input" id="rx-phone"/></div>
     </div>
     <div class="field"><label>New member's advance</label><input type="number" class="input" id="rx-advance" readonly/></div>
@@ -400,7 +400,7 @@ async function openNewHouse(key) {
     ${_monthFields("nh", "reloadNewHouse()", "First month", key)}
     ${list.map(x => `<div style="margin-bottom:10px">
       <div class="grid-2">
-        <div class="field"><label>${escapeHtml(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" value="${rentEntryFor(entries, x)?.rent ?? ""}" data-on-input="updateNewHouseNotes()"/></div>
+        <div class="field"><label>${safeText(x.name)}: rent</label><input type="number" class="input" id="nh-rent-${x.id}" min="0" value="${rentEntryFor(entries, x)?.rent ?? ""}" data-on-input="updateNewHouseNotes()"/></div>
         <div class="field"><label>New advance</label><input type="number" class="input" id="nh-adv-${x.id}" min="0" value="${old.has(x.id) ? "" : Number(x.advance || 0) || ""}"${old.has(x.id) ? " disabled" : ""} data-on-input="updateNewHouseNotes()"/></div>
       </div>
       <div id="nh-note-${x.id}" style="font-size:12px;min-height:16px;color:${old.has(x.id) ? "var(--red)" : "var(--text2)"}">${old.has(x.id) ? `${fmtTk(Number(x.advance))} is left from the old house. Return it on the Members page before entering a new advance.` : ""}</div>

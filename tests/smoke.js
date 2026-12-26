@@ -35,6 +35,11 @@
   const settle = async () => { await until(() => !D().querySelector("#main-content .loading"), 6000); await sleep(150); };
   const P = () => W().__probe;
   const inject = () => new Promise(r => { const sc = D().createElement("script"); sc.src = "../tests/probe.js"; sc.onload = r; D().head.appendChild(sc); });
+  // form boxes a screen reader could not name
+  const noLabel = [];
+  const scanLabels = (page) => D().querySelectorAll("#main-content :is(input:not([type=hidden]),select,textarea)").forEach(e => {
+    if (!e.labels?.length && !e.getAttribute("aria-label") && !e.title) noLabel.push(page + ":" + (e.id || e.outerHTML.slice(0, 50)));
+  });
   const handlerNames = new Set();
   const scanHandlers = () => {
     D().querySelectorAll("*").forEach(el => [...el.attributes].filter(a => /^(data-)?on/.test(a.name)).forEach(a => {
@@ -90,7 +95,11 @@
       const txt = D().getElementById("main-content").innerText;
       const bad = /Error loading page|Page not found/.test(txt) || txt.trim().length < 20;
       log(!bad && errors.length === 0, "manager page " + p + (errors.length ? "  ← " + errors.join(" | ") : bad ? "  ← " + txt.slice(0, 120) : ""));
-      scanHandlers();
+      scanHandlers(); scanLabels(p);
+      if (p === "utility") {
+        const last = (new Date().getMonth() + 11) % 12;
+        log(Number(D().getElementById("ut-post-month").value) === last, "postpaid card opens on last month");
+      }
     }
 
     /* 4. interactions */
@@ -210,8 +219,9 @@
       const txt = D().getElementById("main-content").innerText;
       const bad = /Error loading page|Page not found/.test(txt) || txt.trim().length < 20;
       log(!bad && errors.length === 0, "member page " + p + (errors.length ? "  ← " + errors.join(" | ") : bad ? "  ← " + txt.slice(0, 120) : ""));
-      scanHandlers();
+      scanHandlers(); scanLabels(p);
     }
+    log(noLabel.length === 0, "every form box has a label " + noLabel.join(", "));
 
     /* 5b. Give Payment: member files a request → manager confirms it → money is applied */
     errors.length = 0;

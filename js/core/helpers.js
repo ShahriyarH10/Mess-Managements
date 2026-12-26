@@ -59,8 +59,9 @@ function avatarCol(idOrIndex) {
     for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
     p = PALETTE[Math.abs(h) % PALETTE.length];
   }
-  // a translucent tint of the member's colour reads well on dark and light backgrounds
-  return { bg: p.fg + "2e", fg: p.fg };
+  // a translucent tint of the member's colour, with the initials in a readable shade of it
+  // for the current theme (--av-hue / --av-ink in css/01-variables.css)
+  return { bg: p.fg + "2e", fg: `color-mix(in srgb, ${p.fg} var(--av-hue), var(--av-ink))` };
 }
 
 function escapeHtml(v) {
@@ -68,6 +69,11 @@ function escapeHtml(v) {
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
+
+/* Same, for text that may already be escaped: rows read through sanitize() (members[])
+   are, raw rows aren't. Escapes exactly once either way, so O'Brien never shows as
+   O&#39;Brien, and an edit form never saves that back. Use it for member fields. */
+const safeText = (v) => escapeHtml(MemberKeys.unescape(v));
 
 /* A value safe to put inside a class name: letters, digits, _ and - only.
    (Audit rows are written by members, so their fields must never shape markup.) */
@@ -339,6 +345,16 @@ async function runOnce(key, handlerText, fn) {
     _runningSaves.delete(key);
     if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }   // pages that re-render drop the old button
   }
+}
+
+/* Money boxes: refuse to save a negative amount (min="0" alone doesn't stop typing one).
+   ids: the inputs about to be saved. Says so, and puts the cursor in the first bad box. */
+function hasNegativeAmount(ids) {
+  const bad = ids.map(id => document.getElementById(id)).find(el => el && parseFloat(el.value) < 0);
+  if (!bad) return false;
+  toast("Amounts can't be negative", "error");
+  bad.focus();
+  return true;
 }
 
 /* CONFIRM DIALOG — replaces native confirm() */
@@ -1048,7 +1064,7 @@ async function openMemberMealMonth(memberName, key) {
   const cal      = buildMemberMealCalendar(memberName, allMeals, key);
   const modal    = document.getElementById("modal-content");
   modal.innerHTML = `
-    <div class="modal-title">${escapeHtml(memberName)} — ${monthLabelFromKey(key)}</div>
+    <div class="modal-title">${safeText(memberName)} — ${monthLabelFromKey(key)}</div>
     <div class="modal-sub">Coloured days indicate a meal entry exists for that date.</div>
     <div class="stat-grid" style="margin-bottom:14px">
       <div class="stat-card"><div class="stat-label">Total meals</div><div class="stat-value">${cal.total}</div></div>
@@ -1087,7 +1103,7 @@ async function openManagerMealMonth(key) {
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
             <div class="avatar" style="background:${col.bg};color:${col.fg};width:34px;height:34px;font-size:12px;flex-shrink:0">${avFace(p.id, p.name)}</div>
             <div style="min-width:0;flex:1">
-              <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.name)}</div>
+              <div style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${safeText(p.name)}</div>
               <div style="font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.5px">${monthLabel}</div>
             </div>
           </div>

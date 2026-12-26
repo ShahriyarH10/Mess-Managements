@@ -17,6 +17,7 @@
      ──────────────────────────────────────────────────────────────── */
   --accent:     #d4a853;
   --accent2:    #b8914a;
+  --accent-text:var(--accent);        /* gold as TEXT or icon; fills and borders use --accent */
   --accent-bg:  rgba(212,168,83,0.10);
   --warn:       #e8913a;
   --warn-bg:    rgba(232,145,58,0.12);
@@ -53,10 +54,13 @@
   --border:   rgba(255,255,255,0.07);
   --border2:  rgba(255,255,255,0.13);
   --text:     #f0ede8;
-  --text2:    #9a9690;
-  --text3:    #86827c;
+  --text2:    #a8a49d;
+  --text3:    #98938c;
+  --red:      #ec7272;   /* lighter than the base red: it is mostly small text here */
+  --c-night:  #9d90f8;
   --shadow:   rgba(0,0,0,0.5);
   --land-bg:  #0a0a0a;
+  --av-hue:   75%;  --av-ink: #fff;   /* avatar initials: member colour mixed towards --av-ink */
 }
 [data-theme="light"] {
   --bg:       #f5f3ef;
@@ -68,17 +72,24 @@
   --border:   rgba(0,0,0,0.08);
   --border2:  rgba(0,0,0,0.15);
   --text:     #1a1816;
-  --text2:    #6b6560;
-  --text3:    #736d67;
+  --text2:    #5f5954;
+  --text3:    #66605a;
   --shadow:   rgba(0,0,0,0.12);
   --land-bg:  #faf8f5;
-  /* darker shades so status / category text stays readable on light backgrounds */
-  --warn:     #c4680f;
-  --c-meal:   #7c5ce6;  --c-day: #9a85f0;  --c-night: #6646d8;
-  --c-bazar:  #0f8a7d;
-  --c-rent:   #c43e7c;
-  --c-util:   #1785bb;
-  --c-other:  #627082;
+  --av-hue:   45%;  --av-ink: #000;
+  /* Darker shades so text stays readable (4.5:1 or better on white and on --bg3).
+     --accent itself stays bright: it sits behind the dark text of primary buttons. */
+  --accent-text:#80590c;
+  --green:    #1c6b48;
+  --red:      #b52b2b;
+  --blue:     #24609a;
+  --purple:   #6540cf;
+  --warn:     #944a06;
+  --c-meal:   #6642d4;  --c-day: #6845d8;  --c-night: #4f2fb4;
+  --c-bazar:  #0a6b61;
+  --c-rent:   #a92c66;
+  --c-util:   #0f638f;
+  --c-other:  #566374;
 }
 
 /* ══════════════════════════════════════════════
@@ -87,7 +98,7 @@
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
 html{scroll-behavior:smooth;}
 body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;transition:background .3s,color .3s;}
-a{color:var(--accent);text-decoration:none;}
+a{color:var(--accent-text);text-decoration:none;}
 a:hover{text-decoration:underline;}
 ::-webkit-scrollbar{width:4px;height:4px;}
 ::-webkit-scrollbar-track{background:transparent;}

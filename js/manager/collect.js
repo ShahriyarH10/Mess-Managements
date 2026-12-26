@@ -36,8 +36,8 @@ async function renderCollect(el) {
     <!-- Month picker + how-it-works -->
     <div class="card" style="margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <select class="input" id="cp-month" style="width:148px">${opts.monthOptions}</select>
-        <select class="input" id="cp-year"  style="width:92px">${opts.yearOptions}</select>
+        <select class="input" id="cp-month" aria-label="Month" style="width:148px">${opts.monthOptions}</select>
+        <select class="input" id="cp-year" aria-label="Year"  style="width:92px">${opts.yearOptions}</select>
         <button class="btn btn-primary btn-sm" data-on-click="loadCollectMonth()" style="gap:6px">
           ${ic("refresh")} Load
         </button>
@@ -174,7 +174,7 @@ async function renderCollect(el) {
     /* high-visibility carry-forward / applied-credit tag */
     .cp-carry-tag{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.2px;border:1px solid var(--blue);background:var(--blue-bg,rgba(91,155,213,.14));color:var(--blue);}
     .cp-carry-tag.is-green{border-color:var(--green);background:var(--green-bg);color:var(--green);}
-    .cp-carry-tag.is-accent{border-color:var(--accent);background:var(--accent-bg);color:var(--accent);}
+    .cp-carry-tag.is-accent{border-color:var(--accent);background:var(--accent-bg);color:var(--accent-text);}
 
     /* Mess-owes & Change tables (simplified) */
     .cp-simple-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--bg3);border-radius:var(--radius-sm);margin-bottom:8px;flex-wrap:wrap;}
@@ -295,7 +295,7 @@ function buildCollectTable() {
 
   // Avatar colour palette (cycles through members)
   const avatarColors = [
-    {bg:'rgba(212,168,83,.15)',color:'var(--accent)'},
+    {bg:'rgba(212,168,83,.15)',color:'var(--accent-text)'},
     {bg:'rgba(91,155,213,.15)',color:'var(--blue)'},
     {bg:'rgba(76,175,130,.15)',color:'var(--green)'},
     {bg:'rgba(224,82,82,.15)',color:'var(--red)'},
@@ -379,7 +379,7 @@ function buildCollectTable() {
         <div class="cp-input-row">
           <div style="position:relative;flex:1">
             <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:15px;font-weight:700;color:var(--text3);pointer-events:none">৳</span>
-            <input type="number" class="input cp-amt-input" id="cp-amt-${m.id}"
+            <input type="number" class="input cp-amt-input" id="cp-amt-${m.id}" aria-label="Cash received from ${safeText(m.name)}"
               min="0" step="1" placeholder="0.00"
               style="padding-left:26px!important"
               value="${prefill}"

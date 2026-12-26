@@ -86,7 +86,7 @@ async function renderMyMeals(el) {
       <div class="ms-step-lbl">${icon} ${label}</div>
       <div class="ms-step-ctl">
         <button class="ms-btn" data-on-click="stepMyMeal('${id}',-1)" aria-label="One less ${label.toLowerCase()} meal">−</button>
-        <input type="number" class="input" id="${id}" min="0" max="4" step="0.5" value="0"/>
+        <input type="number" class="input" id="${id}" min="0" max="4" step="0.5" value="0" aria-label="${label} meals"/>
         <button class="ms-btn" data-on-click="stepMyMeal('${id}',1)" aria-label="One more ${label.toLowerCase()} meal">+</button>
       </div>
     </div>`;

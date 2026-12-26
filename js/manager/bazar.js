@@ -5,11 +5,14 @@
 async function renderUtility(el) {
   const n    = new Date();
   const opts = buildMonthOptions(n.getMonth(), n.getFullYear());
+  // khala / other are billed a month late, so that card opens on last month, as its title says
+  const last = previousMonth(n.getMonth(), n.getFullYear());
+  const lastOpts = buildMonthOptions(last.month, last.year);
 
-  const monthPick = (prefix, onLoad) => `
+  const monthPick = (prefix, onLoad, what, o = opts) => `
     <div class="ut-pick">
-      <select class="input" id="${prefix}-month">${opts.monthOptions}</select>
-      <select class="input" id="${prefix}-year">${opts.yearOptions}</select>
+      <select class="input" id="${prefix}-month" aria-label="${what} month">${o.monthOptions}</select>
+      <select class="input" id="${prefix}-year" aria-label="${what} year">${o.yearOptions}</select>
       <button class="btn btn-ghost btn-sm" data-on-click="${onLoad}">Load</button>
     </div>`;
   const billField = (id, icon, label) => `
@@ -29,7 +32,7 @@ async function renderUtility(el) {
       <div class="card ut-bill ut-pre">
         <div class="dk-card-title"><span>${ic("calendar")} Prepaid · this month</span></div>
         <div class="ut-help">Electricity, gas and WiFi for the <b>current</b> settlement month.</div>
-        ${monthPick("ut-pre", "loadUtilityGroup('prepaid')")}
+        ${monthPick("ut-pre", "loadUtilityGroup('prepaid')", "Prepaid bills")}
         <div class="ut-fields">
           ${billField("ut-elec", ic("zap"), "Electricity")}
           ${billField("ut-gas", ic("flame"), "Gas")}
@@ -44,7 +47,7 @@ async function renderUtility(el) {
       <div class="card ut-bill ut-post">
         <div class="dk-card-title"><span>${ic("clock")} Postpaid · last month</span></div>
         <div class="ut-help">Khala and other costs for the <b>previous</b> month — charged in the next settlement.</div>
-        ${monthPick("ut-post", "loadUtilityGroup('postpaid')")}
+        ${monthPick("ut-post", "loadUtilityGroup('postpaid')", "Postpaid bills", lastOpts)}
         <div class="ut-fields ut-fields-2">
           ${billField("ut-khala", ic("cook"), "Khala")}
           ${billField("ut-other", ic("box"), "Other")}
@@ -57,7 +60,7 @@ async function renderUtility(el) {
     </div>
 
     <div class="card">
-      <div class="dk-card-title"><span>${ic("card")} Member payments</span>${monthPick("ut-pay", "loadUtilityPayments()")}</div>
+      <div class="dk-card-title"><span>${ic("card")} Member payments</span>${monthPick("ut-pay", "loadUtilityPayments()", "Member payments")}</div>
       <div class="ut-help">Each member owes this month's prepaid + last month's postpaid, split equally. Type what someone paid and their status updates itself.</div>
 
       <div id="ut-summary-bar" style="display:none" class="ut-summary">
@@ -140,6 +143,7 @@ async function loadUtilityGroup(type) {
 
 async function saveUtilityGroup(type) {
   if (!requireManager('saveUtilityGroup')) return;
+  if (hasNegativeAmount(type === "prepaid" ? ["ut-elec", "ut-gas", "ut-wifi"] : ["ut-khala", "ut-other"])) return;
   const { month, year, key } = getUtilityGroupKey(type);
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;
@@ -208,14 +212,14 @@ function buildUtilPaymentTable(perHead, payments = {}, messCredit = {}) {
         <div class="ut-row" id="utr-${m.id}" data-status="${status}">
           <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${m.name}</div>
           <div class="ut-due"><b>${fmtTk(effectiveDue)}</b>${credit > 0 ? `<div class="dk-mini" style="color:var(--blue)">${ic("undo")} ${fmtTk(credit)} carried</div>` : ""}</div>
-          <div class="ml-amt ut-paid"><span>৳</span><input type="number" class="input input-sm" id="up-${m.id}" value="${paid}" min="0" step="1"
+          <div class="ml-amt ut-paid"><span>৳</span><input type="number" class="input input-sm" id="up-${m.id}" aria-label="${safeText(m.name)}: paid" value="${paid}" min="0" step="1"
             data-due="${effectiveDue}" data-on-input="onUtilPaidInput('${m.id}', ${effectiveDue})"/></div>
-          <select class="input input-sm ut-status" id="ust-${m.id}" data-on-change="utStatusChanged(this)">
+          <select class="input input-sm ut-status" id="ust-${m.id}" aria-label="${safeText(m.name)}: status" data-on-change="utStatusChanged(this)">
             <option value="unpaid" ${status === "unpaid" ? "selected" : ""}>Not paid</option>
             <option value="partial" ${status === "partial" ? "selected" : ""}>Partial</option>
             <option value="paid" ${status === "paid" ? "selected" : ""}>Paid</option>
           </select>
-          <input type="text" class="input input-sm ut-note" id="un-${m.id}" placeholder="Note" value="${p.notes || ""}"/>
+          <input type="text" class="input input-sm ut-note" id="un-${m.id}" aria-label="${safeText(m.name)}: note" placeholder="Note" value="${escapeHtml(p.notes || "")}"/>
         </div>`;
       }).join("")}
     </div>`;
@@ -336,6 +340,7 @@ function utStatusChanged(sel) {
 function saveUtilityPayments() { return runOnce("utility-payments", "saveUtilityPayments()", _saveUtilityPayments); }
 async function _saveUtilityPayments() {
   if (!requireManager('saveUtilityPayments')) return;
+  if (hasNegativeAmount(_utList.map(m => "up-" + m.id))) return;
   const { month, year, key } = getPaymentKey();
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;

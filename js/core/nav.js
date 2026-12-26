@@ -288,7 +288,7 @@ function buildNav() {
     </div>
 
     <div class="mob-drawer-user">
-      <div class="avatar" style="background:${currentUser._col?.bg || "#d4a8532e"};color:${currentUser._col?.fg || "#d4a853"};width:36px;height:36px;font-size:13px">
+      <div class="avatar" style="background:${currentUser._col?.bg || "#d4a8532e"};color:${currentUser._col?.fg || avatarCol(3).fg};width:36px;height:36px;font-size:13px">
         ${avFace(currentUser.memberId, currentUser.name)}
       </div>
 
@@ -403,9 +403,9 @@ function updateSidebarUser() {
   const isSubMgr  = currentUser.role === "sub_manager" && !asMember;
   const idx = members.findIndex(m => m.id === currentUser.memberId);
   const col = isManager
-    ? { bg:"#d4a8532e", fg:"#d4a853" }
+    ? avatarCol(3)   // gold
     : isSubMgr
-      ? { bg:"#5b9bd52e", fg:"#5b9bd5" }
+      ? avatarCol(0)   // blue
       : avatarCol(idx);
 
   document.getElementById("sidebar-user").innerHTML = `

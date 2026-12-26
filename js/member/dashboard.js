@@ -283,7 +283,7 @@ async function renderMyDashboard(el) {
             const pt = mealPartsFromObj(todayRec.meals || {}, m.name), col = avatarCol(i), off = pt.day + pt.night === 0;
             return `<div class="dk-eater${off ? " dk-off" : ""}${m.name === member.name ? " dk-me" : ""}">
               <span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>
-              <span class="dk-eater-name">${escapeHtml(m.name)}</span>
+              <span class="dk-eater-name">${safeText(m.name)}</span>
               <span class="dk-dn">${off ? `<i class="dk-absent">Off</i>` : `<i class="${pt.day ? "on-d" : ""}">D</i><i class="${pt.night ? "on-n" : ""}">N</i>`}</span>
             </div>`;
           }).join("")}
@@ -317,7 +317,7 @@ async function renderMyDashboard(el) {
             const v = round2(memMeals[m.name] || 0), bz = round2(memBazar[m.name] || 0), col = avatarCol(i);
             const bal = round2(bz - v * curMonthMealRate), isMe = m.name === member.name;
             return `<tr class="${isMe ? "dk-me-row" : ""}">
-              <td><div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${escapeHtml(m.name)}${isMe ? ` <span class="badge badge-gold">You</span>` : ""}</div></td>
+              <td><div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${safeText(m.name)}${isMe ? ` <span class="badge badge-gold">You</span>` : ""}</div></td>
               <td><div class="dk-meals"><div class="dk-bar"><i style="width:${Math.round((v / maxMemMeal) * 100)}%;background:var(--c-meal);opacity:${isMe ? 1 : .55}"></i></div><b>${v}</b></div></td>
               <td style="text-align:right;color:${bz > 0 ? "var(--green)" : "var(--text3)"};font-weight:600">${bz > 0 ? fmtTk(bz) : "—"}</td>
               <td style="text-align:right">${Math.abs(bal) < 0.01 ? `<span class="badge">Settled</span>`
@@ -657,9 +657,9 @@ async function renderMessOverview(el) {
       <div class="card" style="margin-bottom:12px">
         <div class="month-sel">
           <label>Month</label>
-          <select class="input" id="mo-month" style="width:150px" data-on-change="loadMessOverview()">${opts.monthOptions}</select>
+          <select class="input" id="mo-month" aria-label="Month" style="width:150px" data-on-change="loadMessOverview()">${opts.monthOptions}</select>
           <label>Year</label>
-          <select class="input" id="mo-year" style="width:95px" data-on-change="loadMessOverview()">${opts.yearOptions}</select>
+          <select class="input" id="mo-year" aria-label="Year" style="width:95px" data-on-change="loadMessOverview()">${opts.yearOptions}</select>
         </div>
       </div>
       <div id="mo-body"><div class="loading"><div class="spinner"></div>Loading…</div></div>
@@ -690,7 +690,7 @@ async function renderMyProfile(el) {
   <div class="topbar">
     <div><div class="page-title">My Profile</div><div class="page-sub">Your stats, balances and history</div></div>
     <div class="topbar-actions">
-      <select class="input" id="my-prof-period" data-on-change="refreshMyProfile()" style="width:180px">
+      <select class="input" id="my-prof-period" aria-label="Period" data-on-change="refreshMyProfile()" style="width:180px">
         <option value="next">Next month</option>
         <option value="1" selected>This month</option>
         <option value="last">Last month</option>
@@ -799,7 +799,7 @@ async function loadMyProfile(member) {
   const whatIOweHTML = buildWhatIOweHTML(member, allM, allB, profRentRes, curUtilRec, prevUtilRec, curM, curY, prevDueForOwe);
   const isMultiPeriod = (period !== "1" && period !== "last");
   const multiPeriodBanner = isMultiPeriod ? `
-    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:12px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px">
+    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:12px;font-size:12px;color:var(--accent-text);display:flex;align-items:center;gap:8px">
       ${ic("info")} <span>Stats cover <b>${periodLabel}</b>. 
       Net payable and "What I Owe" are always pinned to the <b>latest settlement month (${monthLabelFromKey(curKey)})</b>.</span>
     </div>` : "";

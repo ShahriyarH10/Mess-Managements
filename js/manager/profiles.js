@@ -8,7 +8,7 @@ async function renderProfiles(el) {
   <div class="topbar">
     <div><div class="page-title">Member Profiles</div><div class="page-sub">Who owes what — tap a member for the full breakdown</div></div>
     <div class="topbar-actions">
-      <select class="input" id="prof-period" data-on-change="refreshProfiles()" style="width:160px">
+      <select class="input" id="prof-period" aria-label="Period" data-on-change="refreshProfiles()" style="width:160px">
         <option value="1" selected>This month</option>
         <option value="last">Last month</option>
         <option value="3">Last 3 months</option>
@@ -632,7 +632,7 @@ function showProfileDetail(id,allM,allB,allR,allU,currentRentRec,currentUtilRec,
     <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:14px;font-size:12px;color:var(--text2);display:flex;align-items:center;gap:8px">
       ${ic("info")} <span><b>Former member</b> — left on <b>${escapeHtml(member.left_at || "—")}</b>. Stats cover every month they stayed. Net payable shows the settlement for their last month (${monthLabelFromKey(currentKeyForOwe)}). View only.</span>
     </div>` : isMultiMonth ? `
-    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:14px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px">
+    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:14px;font-size:12px;color:var(--accent-text);display:flex;align-items:center;gap:8px">
       ${ic("info")} <span>Stats cover <b>${period === "all" ? "all time" : "last " + period + " months"}</b>. 
       Net payable and "What I Owe" are always pinned to the <b>latest settlement month (${monthLabelFromKey(settlKey2)})</b>.</span>
     </div>` : "";
