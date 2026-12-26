@@ -657,9 +657,9 @@ async function renderMessOverview(el) {
       <div class="card" style="margin-bottom:12px">
         <div class="month-sel">
           <label>Month</label>
-          <select class="input" id="mo-month" style="width:150px" data-on-change="loadMessOverview()">${opts.monthOptions}</select>
+          <select class="input" id="mo-month" aria-label="Month" style="width:150px" data-on-change="loadMessOverview()">${opts.monthOptions}</select>
           <label>Year</label>
-          <select class="input" id="mo-year" style="width:95px" data-on-change="loadMessOverview()">${opts.yearOptions}</select>
+          <select class="input" id="mo-year" aria-label="Year" style="width:95px" data-on-change="loadMessOverview()">${opts.yearOptions}</select>
         </div>
       </div>
       <div id="mo-body"><div class="loading"><div class="spinner"></div>Loading…</div></div>
@@ -690,7 +690,7 @@ async function renderMyProfile(el) {
   <div class="topbar">
     <div><div class="page-title">My Profile</div><div class="page-sub">Your stats, balances and history</div></div>
     <div class="topbar-actions">
-      <select class="input" id="my-prof-period" data-on-change="refreshMyProfile()" style="width:180px">
+      <select class="input" id="my-prof-period" aria-label="Period" data-on-change="refreshMyProfile()" style="width:180px">
         <option value="next">Next month</option>
         <option value="1" selected>This month</option>
         <option value="last">Last month</option>

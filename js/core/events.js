@@ -185,8 +185,26 @@
       if (v !== null) { el.setAttribute("data-on-" + t, v); el.removeAttribute("on" + t); }
     }
   }
+  /* Tie each visible label to its box, so screen readers announce it and tapping the
+     label focuses the box. Pages write <div class="field"><label>…</label><input>…</div>
+     (or a <label> right before the control) without for=. Fields holding several boxes
+     are skipped: those need their own aria-label. */
+  const CONTROL = "input:not([type=hidden]):not([type=file]),select,textarea";
+  let labelSeq = 0;
+  function linkLabel(c) {
+    if (c.labels?.length || c.hasAttribute("aria-label")) return;
+    const field = c.closest(".field"), prev = c.previousElementSibling;
+    const label = prev?.tagName === "LABEL" ? prev
+      : field && field.querySelectorAll(CONTROL).length === 1 ? field.querySelector("label") : null;
+    if (!label || label.htmlFor || label.querySelector(CONTROL)) return;
+    if (!c.id) c.id = "fld-" + (++labelSeq);
+    label.htmlFor = c.id;
+  }
+
   function convertTree(node) {
     if (node.nodeType !== 1) return;
+    if (node.matches(CONTROL)) linkLabel(node);
+    node.querySelectorAll(CONTROL).forEach(linkLabel);
     convert(node);
     node.querySelectorAll(SELECTOR).forEach(convert);
   }

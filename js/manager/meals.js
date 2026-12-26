@@ -25,7 +25,7 @@ async function renderMeals(el) {
       <div class="card ent-card">
         <div class="ent-bar">
           <div class="ent-date">
-            <input type="date" class="input" id="meal-date" value="${today()}" data-on-change="loadMealDate()"/>
+            <input type="date" class="input" id="meal-date" aria-label="Meal date" value="${today()}" data-on-change="loadMealDate()"/>
             ${entDateChips("meal-date", "loadMealDate()")}
           </div>
           <div class="ent-pills">
@@ -82,10 +82,10 @@ function switchMealTab(tab) {
         <div class="topbar" style="padding:0 0 18px 0">
           <div></div>
           <div class="topbar-actions">
-            <select class="input" id="cal-month" style="width:130px" data-on-change="loadAbsenceCalendar()">
+            <select class="input" id="cal-month" aria-label="Month" style="width:130px" data-on-change="loadAbsenceCalendar()">
               ${MONTHS.map((m, i) => `<option value="${i}" ${i===month?"selected":""}>${m}</option>`).join("")}
             </select>
-            <select class="input" id="cal-year" style="width:88px" data-on-change="loadAbsenceCalendar()">
+            <select class="input" id="cal-year" aria-label="Year" style="width:88px" data-on-change="loadAbsenceCalendar()">
               ${Array.from({length:6},(_,i)=>new Date().getFullYear()-2+i).map(y=>`<option value="${y}" ${y===year?"selected":""}>${y}</option>`).join("")}
             </select>
           </div>
@@ -302,7 +302,7 @@ async function renderBazar(el) {
     <div class="card ent-card">
       <div class="ent-bar">
         <div class="ent-date">
-          <input type="date" class="input" id="bazar-date" value="${today()}" data-on-change="loadBazarDate()"/>
+          <input type="date" class="input" id="bazar-date" aria-label="Bazar date" value="${today()}" data-on-change="loadBazarDate()"/>
           ${entDateChips("bazar-date", "loadBazarDate()")}
         </div>
         <div class="ent-pills">${bazarScanButton("mgr")}<span class="ent-pill ent-g">Day total <b id="bazar-tot">৳0</b></span></div>
@@ -332,7 +332,7 @@ function buildBazarGrid(rec) {
   _bazarList=membersOn(document.getElementById("bazar-date")?.value||today(), rec);
   g.innerHTML=_bazarList.map((m,i)=>{ const col=avatarCol(i); return `<div class="ent-cell">
     <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span><span class="ent-name">${safeText(m.name)}</span></div>
-    <div class="ml-amt ent-amt"><span>৳</span><input type="number" class="input" id="bz-${m.id}" min="0" placeholder="0" data-on-input="updBazarSum()"/></div>
+    <div class="ml-amt ent-amt"><span>৳</span><input type="number" class="input" id="bz-${m.id}" aria-label="${safeText(m.name)}: bazar amount" min="0" placeholder="0" data-on-input="updBazarSum()"/></div>
   </div>`; }).join("");
   _bazarLoaded={};
   _bazarList.forEach(m=>{

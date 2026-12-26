@@ -12,8 +12,8 @@ function renderRent(el) {
   el.innerHTML=`<div class="topbar">
     <div><div class="page-title">Room Rent</div><div class="page-sub">Set each member's rent and correct paid totals — record cash in Collect Payment to give a receipt</div></div>
     <div class="topbar-actions"><div class="ut-pick">
-      <select class="input" id="rent-month" data-on-change="loadRentMonth()">${MONTHS.map((m,i)=>`<option value="${i}"${i===n.getMonth()?" selected":""}>${m}</option>`).join("")}</select>
-      <select class="input" id="rent-year" data-on-change="loadRentMonth()">${yearOpts}</select>
+      <select class="input" id="rent-month" aria-label="Month" data-on-change="loadRentMonth()">${MONTHS.map((m,i)=>`<option value="${i}"${i===n.getMonth()?" selected":""}>${m}</option>`).join("")}</select>
+      <select class="input" id="rent-year" aria-label="Year" data-on-change="loadRentMonth()">${yearOpts}</select>
     </div></div>
   </div>
   <div class="content dk">
@@ -53,14 +53,14 @@ async function loadRentMonth() {
     const col=avatarCol(i);
     return `<div class="ut-row rent-row" id="rr-${m.id}" data-status="${status}">
       <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${safeText(m.name)}${m.room ? `<span class="dk-mini" style="margin-left:4px">· ${safeText(m.room)}</span>` : ""}${used ? `<span class="dk-mini" style="margin-left:4px">· Covered by advance ${fmtTk(used)}</span>` : ""}</div>
-      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" min="0" value="${due}" data-used="${used}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
-      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" min="0" value="${paid}" data-due="${net}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
-      <select class="input input-sm ut-status" id="rs-${m.id}" data-on-change="rentStatusChanged('${m.id}')">
+      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" aria-label="${safeText(m.name)}: rent" min="0" value="${due}" data-used="${used}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
+      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" aria-label="${safeText(m.name)}: paid" min="0" value="${paid}" data-due="${net}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
+      <select class="input input-sm ut-status" id="rs-${m.id}" aria-label="${safeText(m.name)}: status" data-on-change="rentStatusChanged('${m.id}')">
         <option value="paid"    ${status==="paid"   ?"selected":""}>Paid</option>
         <option value="partial" ${status==="partial"?"selected":""}>Partial</option>
         <option value="unpaid"  ${status==="unpaid" ?"selected":""}>Not paid</option>
       </select>
-      <input type="text" class="input input-sm ut-note" id="rn-${m.id}" placeholder="Note" value="${escapeHtml(notes)}"/>
+      <input type="text" class="input input-sm ut-note" id="rn-${m.id}" aria-label="${safeText(m.name)}: note" placeholder="Note" value="${escapeHtml(notes)}"/>
     </div>`;
   }).join("");
   const covered=document.getElementById("rent-advance"); if(covered) covered.innerHTML=advanceCoverList(rec?.entries);

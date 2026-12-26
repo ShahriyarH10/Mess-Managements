@@ -31,7 +31,7 @@ async function renderMessages(el, isManager) {
     <div class="card bc-compose">
       <div class="bc-top">
         <span class="dk-av bc-me" style="${avStyle(currentUser.name)}">${avFace(currentUser.memberId, currentUser.name)}</span>
-        <textarea class="input" id="bc-msg" rows="2" maxlength="500" placeholder="Write a notice for everyone… e.g. Pay rent by Friday!" data-on-input="bcCount(this)"></textarea>
+        <textarea class="input" id="bc-msg" aria-label="Notice" rows="2" maxlength="500" placeholder="Write a notice for everyone… e.g. Pay rent by Friday!" data-on-input="bcCount(this)"></textarea>
       </div>
       <input type="hidden" id="bc-priority" value="normal"/>
       <div class="bc-opts">
@@ -40,7 +40,7 @@ async function renderMessages(el, isManager) {
           <button class="an-seg-btn" data-v="urgent" data-on-click="setBcPriority('urgent')">${ic("alert", "ic-red")} Urgent</button>
         </div>
         <label class="ma-skip bc-pin"><input type="checkbox" id="bc-pin"/><span>${ic("pin")} Pin to top</span></label>
-        <select class="input input-sm bc-exp" id="bc-expiry" title="Hide it automatically after…">
+        <select class="input input-sm bc-exp" id="bc-expiry" aria-label="Hide automatically after" title="Hide it automatically after…">
           <option value="">Never expires</option><option value="6">Expires in 6 h</option><option value="12">Expires in 12 h</option>
           <option value="24">Expires in 1 day</option><option value="72">Expires in 3 days</option><option value="168">Expires in 1 week</option>
         </select>

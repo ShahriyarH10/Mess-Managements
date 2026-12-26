@@ -159,8 +159,8 @@ async function renderGivePayment(el) {
   <div class="content">
     <div class="card" style="margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <select class="input" id="gp-month" style="width:148px" data-on-change="loadGivePayment(true)">${opts.monthOptions}</select>
-        <select class="input" id="gp-year"  style="width:92px"  data-on-change="loadGivePayment(true)">${opts.yearOptions}</select>
+        <select class="input" id="gp-month" aria-label="Month" style="width:148px" data-on-change="loadGivePayment(true)">${opts.monthOptions}</select>
+        <select class="input" id="gp-year" aria-label="Year"  style="width:92px"  data-on-change="loadGivePayment(true)">${opts.yearOptions}</select>
         <span style="font-size:12px;color:var(--text3)">Settlement month</span>
       </div>
     </div>

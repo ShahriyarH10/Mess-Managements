@@ -123,7 +123,7 @@ function buildReturnTable() {
         <div class="cp-input-row">
           <div style="position:relative;flex:1">
             <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:15px;font-weight:700;color:var(--text3);pointer-events:none">৳</span>
-            <input type="number" class="input cp-amt-input" id="ret-amt-${m.id}"
+            <input type="number" class="input cp-amt-input" id="ret-amt-${m.id}" aria-label="Cash returned to ${safeText(m.name)}"
               min="0" max="${total}" step="1" placeholder="0.00"
               style="padding-left:26px!important"
               data-on-input="onReturnAmtInput('${m.id}')"

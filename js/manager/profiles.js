@@ -8,7 +8,7 @@ async function renderProfiles(el) {
   <div class="topbar">
     <div><div class="page-title">Member Profiles</div><div class="page-sub">Who owes what — tap a member for the full breakdown</div></div>
     <div class="topbar-actions">
-      <select class="input" id="prof-period" data-on-change="refreshProfiles()" style="width:160px">
+      <select class="input" id="prof-period" aria-label="Period" data-on-change="refreshProfiles()" style="width:160px">
         <option value="1" selected>This month</option>
         <option value="last">Last month</option>
         <option value="3">Last 3 months</option>

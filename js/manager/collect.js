@@ -36,8 +36,8 @@ async function renderCollect(el) {
     <!-- Month picker + how-it-works -->
     <div class="card" style="margin-bottom:14px">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <select class="input" id="cp-month" style="width:148px">${opts.monthOptions}</select>
-        <select class="input" id="cp-year"  style="width:92px">${opts.yearOptions}</select>
+        <select class="input" id="cp-month" aria-label="Month" style="width:148px">${opts.monthOptions}</select>
+        <select class="input" id="cp-year" aria-label="Year"  style="width:92px">${opts.yearOptions}</select>
         <button class="btn btn-primary btn-sm" data-on-click="loadCollectMonth()" style="gap:6px">
           ${ic("refresh")} Load
         </button>
@@ -379,7 +379,7 @@ function buildCollectTable() {
         <div class="cp-input-row">
           <div style="position:relative;flex:1">
             <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:15px;font-weight:700;color:var(--text3);pointer-events:none">৳</span>
-            <input type="number" class="input cp-amt-input" id="cp-amt-${m.id}"
+            <input type="number" class="input cp-amt-input" id="cp-amt-${m.id}" aria-label="Cash received from ${safeText(m.name)}"
               min="0" step="1" placeholder="0.00"
               style="padding-left:26px!important"
               value="${prefill}"

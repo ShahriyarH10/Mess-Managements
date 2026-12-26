@@ -620,7 +620,7 @@ async function renderMessRules(el, isManager) {
               <button class="ml-chip" data-on-click="insertMd('## ','')" title="Heading">Heading</button>
               <button class="ml-chip" data-on-click="insertMd('- ','')" title="Bullet">• List</button>
             </div>
-            <textarea class="input mr-mono" id="mr-rules" rows="13" placeholder="## House rules&#10;&#10;- No guests after 11pm&#10;- Clean dishes right away&#10;- **Rent by the 5th of every month**" data-on-input="updateRulesPreview();markRulesDirty()">${v("rules_text")}</textarea>
+            <textarea class="input mr-mono" id="mr-rules" aria-label="House rules" rows="13" placeholder="## House rules&#10;&#10;- No guests after 11pm&#10;- Clean dishes right away&#10;- **Rent by the 5th of every month**" data-on-input="updateRulesPreview();markRulesDirty()">${v("rules_text")}</textarea>
           </div>
           <div id="mr-pane-preview" style="display:none">
             <div id="mr-preview" class="md-body mr-preview">${renderMarkdown(rules?.rules_text||"") || '<span style="color:var(--text3)">Nothing written yet.</span>'}</div>

@@ -129,7 +129,7 @@ async function renderMyReceipts(el) {
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
         <div class="card-title" style="margin:0">All receipts</div>
-        <select class="input input-sm" id="rc-filter" style="width:auto" data-on-change="buildMyReceiptsList()">
+        <select class="input input-sm" id="rc-filter" aria-label="Show receipts" style="width:auto" data-on-change="buildMyReceiptsList()">
           <option value="all">All</option>
           <option value="manager">Recorded by manager</option>
           <option value="member">Sent by me</option>

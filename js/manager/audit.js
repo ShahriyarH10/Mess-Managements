@@ -25,17 +25,17 @@ async function renderAuditLog(el) {
   </div>
   <div class="content dk">
     <div class="card au-filters">
-      <div class="au-search"><span>${ic("search")}</span><input type="text" class="input" id="audit-search" placeholder="Search what changed or who did it…" data-on-input="loadAuditEntries(true)"/></div>
-      <select class="input" id="audit-filter" data-on-change="loadAuditEntries(true)">
+      <div class="au-search"><span>${ic("search")}</span><input type="text" class="input" id="audit-search" aria-label="Search the audit log" placeholder="Search what changed or who did it…" data-on-input="loadAuditEntries(true)"/></div>
+      <select class="input" id="audit-filter" aria-label="Category" data-on-change="loadAuditEntries(true)">
         <option value="">All categories</option>
         ${AUDIT_CATS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}
       </select>
-      <select class="input" id="audit-actor" data-on-change="loadAuditEntries(true)">
+      <select class="input" id="audit-actor" aria-label="Changed by" data-on-change="loadAuditEntries(true)">
         <option value="">Everyone</option>
         ${members.map(m => `<option value="${safeText(m.name)}">${safeText(m.name)}</option>`).join("")}
       </select>
-      <input type="date" class="input" id="audit-from" value="${monthAgo}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="From"/>
-      <input type="date" class="input" id="audit-to" value="${today}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="To"/>
+      <input type="date" class="input" id="audit-from" aria-label="From date" value="${monthAgo}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="From"/>
+      <input type="date" class="input" id="audit-to" aria-label="To date" value="${today}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="To"/>
       <button class="btn btn-ghost btn-sm" data-on-click="resetAuditFilters()">Reset</button>
     </div>
 
