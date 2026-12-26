@@ -48,7 +48,7 @@ async function loadRentMonth() {
     const due=rentShown(e, m, earlier);
     const used=Number(e.advance_used||0), net=rentDueOf({ rent: due, advance_used: used });
     const paid=Number(e.paid||0);
-    const status=e.status||"unpaid";
+    const status=payStatus(e.status);
     const notes=e.notes||"";
     const col=avatarCol(i);
     return `<div class="ut-row rent-row" id="rr-${m.id}" data-status="${status}">

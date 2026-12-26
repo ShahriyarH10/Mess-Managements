@@ -31,7 +31,7 @@ test("a utility payment note with quotes stays inside its box", () => {
   const el = (id) => (els[id] ??= { style: {}, innerHTML: "" });
   const c = vm.createContext({ console, window: {}, document: { getElementById: el }, members: [], ic: () => "", fmtTk: String,
     round2: Number, avatarCol: () => ({}), avFace: () => "", UTIL_PREPAID_KEYS: [], UTIL_POSTPAID_KEYS: [],
-    membersSettling: () => [{ id: "a", name: "A" }], escapeHtml: h.get("escapeHtml"), safeText: h.get("safeText") });
+    membersSettling: () => [{ id: "a", name: "A" }], escapeHtml: h.get("escapeHtml"), safeText: h.get("safeText"), payStatus: h.get("payStatus") });
   vm.runInContext(read("js/manager/bazar.js"), c);
   vm.runInContext("updateSummaryBar = () => {}; getPaymentKey = () => ({ key: '2026-12' });", c);
   c.buildUtilPaymentTable(0, { A: { paid: 0, notes: NAME } });

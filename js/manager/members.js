@@ -462,6 +462,7 @@ async function archiveMember(id) {
 /* ── Password modals (shared manager + member) ── */
 function openManagerResetPasswordModal(memberId) {
   if (!requireManager("openManagerResetPasswordModal")) return;
+  if (memberId === currentUser?.memberId) { openChangePasswordModal(); return; }
   const member = members.find(m => m.id === memberId);
   if (!member) { toast("Member not found", "error"); return; }
   document.getElementById("modal-content").innerHTML = `
@@ -482,6 +483,8 @@ async function doManagerResetPassword(memberId) {
   // Only the id travels through the click handler; the name is looked up here.
   const memberName = members.find(m => m.id === memberId)?.name;
   if (!memberName) { toast("Member not found", "error"); return; }
+  // Your own password needs the current one (Change password), never this shortcut.
+  if (memberId === currentUser?.memberId) { toast("Use Change password for your own account", "error"); return; }
   const newPw = document.getElementById("mrp-new")?.value;
   const confirmPw = document.getElementById("mrp-confirm")?.value;
   const errEl = document.getElementById("mrp-error");

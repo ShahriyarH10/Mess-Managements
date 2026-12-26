@@ -162,16 +162,7 @@ alter table announcements      enable row level security;
 alter table chores             enable row level security;
 alter table notifications      enable row level security;
 
--- Allow anon access (app handles auth + mess_id scoping)
-create policy "allow_anon_all" on messes             for all using (true) with check (true);
-create policy "allow_anon_all" on members            for all using (true) with check (true);
-create policy "allow_anon_all" on meals              for all using (true) with check (true);
-create policy "allow_anon_all" on bazar              for all using (true) with check (true);
-create policy "allow_anon_all" on rent               for all using (true) with check (true);
-create policy "allow_anon_all" on utility_payments   for all using (true) with check (true);
-create policy "allow_anon_all" on announcements      for all using (true) with check (true);
-create policy "allow_anon_all" on chores             for all using (true) with check (true);
-create policy "allow_anon_all" on notifications      for all using (true) with check (true);
+-- No policies here: closed until supabase/security-lockdown.sql adds the per-mess rules.
 
 -- ── INDEXES ────────────────────────────────────────────
 -- Members

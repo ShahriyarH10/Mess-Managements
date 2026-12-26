@@ -399,11 +399,17 @@ function mealPartsFromObj(mealsObj, memberName) {
   return { day, night, total };
 }
 
+/* Goes into innerHTML on several pages, and members can create rows with their own
+   month_key, so only a numeric year ever comes back out. */
 function monthLabelFromKey(key) {
   const [y, mm] = String(key || "").split("-");
   const idx = Math.max(0, Number(mm || 1) - 1);
-  return `${MONTHS[idx] || "Month"} ${y || ""}`.trim();
+  return `${MONTHS[idx] || "Month"} ${/^\d{1,4}$/.test(y) ? y : ""}`.trim();
 }
+
+/* Members write the status of their own rent / utility entry, so it is untrusted text:
+   anything but the three known words counts as unpaid. */
+const payStatus = (v) => (v === "paid" || v === "partial" ? v : "unpaid");
 
 function monthIndexFromKey(key) {
   return Math.max(0, Number(String(key || "").slice(5, 7)) - 1);
