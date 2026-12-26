@@ -75,6 +75,10 @@ begin
       and (m.session_valid_after is null
            or coalesce((j->>'iat')::bigint, 0) >= extract(epoch from m.session_valid_after)::bigint)
   ) into ok;
+  -- session-revocation.sql, if it has been run (so re-running this file keeps sign-out working)
+  if ok and to_regclass('public.revoked_sessions') is not null then
+    ok := not exists (select 1 from revoked_sessions r where r.jti = j->>'jti');
+  end if;
   perform set_config('mm.session_ok', case when ok then 't' else 'f' end, true);
   return ok;
 exception when others then
@@ -110,8 +114,13 @@ language sql immutable as $$
   where not (coalesce(e->>'member_id', '') = any(ids) or coalesce(e->>'name', '') = any(ids))
 $$;
 
-create or replace function mm_guard_own_entries() returns trigger
-language plpgsql security definer set search_path = public as $$
+-- Only created if missing: member-entry-limits.sql replaces it with a stricter version,
+-- and re-running this file must not bring the old one back.
+do $do$ begin
+if to_regprocedure('public.mm_guard_own_entries()') is null then
+execute $sql$
+create function mm_guard_own_entries() returns trigger
+language plpgsql security definer set search_path = public as $fn$
 declare
   me  uuid;
   ids text[];
@@ -166,7 +175,10 @@ begin
     raise exception 'Not allowed' using errcode = '42501';
   end if;
   return new;
-end $$;
+end $fn$;
+$sql$;
+end if;
+end $do$;
 
 do $$
 declare t text;

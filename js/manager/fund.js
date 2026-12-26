@@ -101,7 +101,7 @@ async function loadFund() {
           <div class="fd-body"><div class="fd-note">${escapeHtml(e.note || (dep ? "Deposit" : "Withdrawal"))}</div>
             <div class="fd-meta">${nice(e.date)} · by ${escapeHtml(e.actor || "—")}</div></div>
           <div class="fd-amt"><b style="color:${dep ? "var(--green)" : "var(--red)"}">${dep ? "+" : "−"}${fmtTk(e.amount)}</b><span>bal ${fmtTk(e.after)}</span></div>
-          <button class="btn btn-ghost btn-sm btn-icon" data-on-click="deleteFundEntry('${e.month_key}','${e.id}')" title="Delete entry" aria-label="Delete entry">${ic("x")}</button>
+          <button class="btn btn-ghost btn-sm btn-icon" data-on-click="deleteFundEntry('${_safeId(e.month_key)}','${_safeId(e.id)}')" title="Delete entry" aria-label="Delete entry">${ic("x")}</button>
         </div>`;
       }).join("")}`;
     }).join("");

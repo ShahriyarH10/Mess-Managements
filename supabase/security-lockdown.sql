@@ -18,8 +18,16 @@
 --    • Manager-only actions (members, rules, fund, month close, notices…) are
 --      enforced here, not just in the app.
 --    • A closed (locked) month can't be changed except by the manager.
---  Safe to re-run.
+--  Do NOT re-run once security-hardening.sql has been applied: this file would bring back
+--  the older, wider rules. It checks for that and stops.
 -- ============================================================
+
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'members' and column_name = 'session_valid_after') then
+    raise exception 'security-hardening.sql has already been applied: re-running security-lockdown.sql would weaken it. Nothing was changed.';
+  end if;
+end $$;
 
 -- ── Sign-in rate limiting (used only by mm-auth, via the service role) ──
 create table if not exists auth_attempts (

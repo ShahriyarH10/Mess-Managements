@@ -1,7 +1,7 @@
 -- ============================================================
 --  Push notifications — schema + delivery trigger
---  ⚠ After running this, re-run security-hardening.sql: it replaces tg_send_push
---    with a version that sends the PUSH_HOOK_SECRET (send-push now requires it).
+--  Safe to re-run. The trigger sends the PUSH_HOOK_SECRET (send-push requires it):
+--  see section 6 of security-hardening.sql for the one-time setup.
 --  Run against the SHARED Supabase project. Dashboard → SQL Editor → Run.
 -- ============================================================
 
@@ -24,7 +24,7 @@ create index if not exists idx_push_tokens_member on push_tokens(member_id);
 
 alter table push_tokens enable row level security;
 drop policy if exists "allow_anon_all" on push_tokens;
-create policy "allow_anon_all" on push_tokens for all using (true) with check (true);
+-- No policy here: closed until security-lockdown.sql / security-hardening.sql add theirs.
 
 
 -- ============================================================
@@ -41,22 +41,23 @@ create policy "allow_anon_all" on push_tokens for all using (true) with check (t
 create extension if not exists pg_net;
 
 create or replace function public.tg_send_push() returns trigger
-language plpgsql
-security definer
-as $$
+language plpgsql security definer set search_path = public, extensions as $$
+declare secret text;
 begin
-  perform net.http_post(
-    url     := 'https://lrzotklutnyzcadutgwf.supabase.co/functions/v1/send-push',
-    headers := jsonb_build_object(
-      'Content-Type',  'application/json',
-      'Authorization', 'Bearer sb_publishable__22c2PXW3UFp8RGF_C1rpQ_uvcyFXnb'
-    ),
-    body    := jsonb_build_object(
-      'type',   'INSERT',
-      'table',  tg_table_name,
-      'record', to_jsonb(new)
-    )
-  );
+  begin
+    select decrypted_secret into secret from vault.decrypted_secrets where name = 'push_hook_secret' limit 1;
+    perform net.http_post(
+      url     := 'https://lrzotklutnyzcadutgwf.supabase.co/functions/v1/send-push',
+      headers := jsonb_build_object(
+        'Content-Type',  'application/json',
+        'x-push-secret', coalesce(secret, '')
+      ),
+      body    := jsonb_build_object('type', 'INSERT', 'table', tg_table_name, 'record', to_jsonb(new))
+    );
+  exception when others then
+    -- never let a push problem block saving the notification itself
+    raise warning 'tg_send_push: %', sqlerrm;
+  end;
   return new;
 end $$;
 

@@ -358,9 +358,10 @@ In **SQL Editor**, run each file once, top to bottom. The order matters. For pus
 | 17 | `supabase/member-entry-limits.sql` | Limits on members' own entries, audited by the database |
 | 18 | `supabase/payment-notification-guards.sql` | Members can't forge receipts or notifications |
 | 19 | `supabase/member-advance.sql` | House advance |
-| 20 | `supabase/privilege-cleanup.sql` | Removes unneeded browser privileges (always last) |
+| 20 | `supabase/record-guards.sql` | Records can't be moved to another day or month; statuses are plain words |
+| 21 | `supabase/privilege-cleanup.sql` | Removes unneeded browser privileges (always last) |
 
-> **Already locked down?** Don't re-run a file from 1–12 on its own: several of them recreate the open `allow_anon_all` policies. If you must, re-run 13–20 right after it.
+> **Already locked down?** `security-lockdown.sql` (13) refuses to run again, because it would bring back older, wider rules. The other files are safe to re-run; finish with `privilege-cleanup.sql`. `bash tests/sql/run.sh` checks this against a throwaway local Postgres.
 
 Not needed on a new project: `member-meal-defaults.sql` (already in `database.sql`), `legacy-password-reset.sql` (only for old unsalted passwords) and `rls-policies.sql` (superseded, don't run).
 
@@ -700,7 +701,7 @@ Run `supabase/security-lockdown.sql` in the SQL Editor. It:
 - enforces manager-only actions (members, rules, fund, month close, notices) in the database;
 - blocks changes to a closed month for everyone but the manager.
 
-Then run files 14–20 from the [Quick Setup](#-quick-setup) list.
+Then run files 14–21 from the [Quick Setup](#-quick-setup) list.
 
 Everyone has to sign in once more afterwards. (`supabase/rls-policies.sql` is the old, incomplete version — don't run it.)
 

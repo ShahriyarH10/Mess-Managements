@@ -203,13 +203,16 @@ function safeEqual(a: string, b: string) {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
+const HASH_FORMAT = /^pbkdf2:(\d+:)?[0-9a-f]{32}:[0-9a-f]{64}$/;
 async function verifyPassword(plain: string, stored: string | null): Promise<boolean> {
-  if (!stored) return false;
+  // Any manager can write this column for their own mess's members, and sign-in checks every
+  // mess with the username: a malformed hash must be "no match", never an exception.
+  if (!stored || !HASH_FORMAT.test(stored)) return false;
   if (stored.startsWith("pbkdf2:")) {
     const parts = stored.split(":");
     if (parts.length === 4) {
       const iter = Number(parts[1]);
-      if (!Number.isInteger(iter) || iter < 100_000 || iter > 5_000_000) return false;
+      if (!Number.isInteger(iter) || iter < 100_000 || iter > PBKDF2_ITER) return false;
       return safeEqual(await derive(plain, fromHex(parts[2]), iter), parts[3]);
     }
     if (parts.length === 3) return safeEqual(await derive(plain, fromHex(parts[1]), 100_000), parts[2]);
@@ -259,6 +262,18 @@ async function knownAddress(key: string) {
 async function recordAttempt(key: string, ok: boolean) {
   const { error } = await db.from("auth_attempts").insert({ key, ok });
   if (error) console.warn("[mm-auth] attempt not recorded:", error.message);
+}
+/* Count an attempt as failed BEFORE the password is checked, so parallel guesses can't all
+   slip under the limit, and an error half-way still counts. Limits are then max + 1 (this
+   attempt is included). Returns the row ids, to drop if it turns out not to be a failure. */
+async function reserveAttempt(...keys: string[]): Promise<number[]> {
+  const { data, error } = await db.from("auth_attempts").insert(keys.map(key => ({ key, ok: false }))).select("id");
+  if (error || !data) throw new Error("rate limiting unavailable: " + error?.message);
+  return data.map((r: any) => r.id);
+}
+async function dropAttempt(ids: number[]) {
+  const { error } = await db.from("auth_attempts").delete().in("id", ids);
+  if (error) console.warn("[mm-auth] attempt not removed:", error.message);
 }
 
 /* ── Refresh tokens (refresh_tokens: only the SHA-256 of each secret is stored) ── */
@@ -315,7 +330,9 @@ async function login(body: any, ip: string) {
   if (!username || !password || password.length > 256) return json({ error: "Enter username and password." }, 400);
   const userKey = "login:" + username.toLowerCase();
   const key = userKey + "@" + ip;
-  if (await tooManyFailures(key) || (await tooManyFailures(userKey, MAX_FAILS_USER) && !(await knownAddress(key)))) {
+  const attempt = await reserveAttempt(key, userKey);
+  if (await tooManyFailures(key, MAX_FAILS + 1) || (await tooManyFailures(userKey, MAX_FAILS_USER + 1) && !(await knownAddress(key)))) {
+    await dropAttempt(attempt);   // refused without a check: don't extend the lockout
     return json({ error: `Too many failed attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
   }
 
@@ -335,16 +352,16 @@ async function login(body: any, ip: string) {
     if (!isCurrentHash(String(m.password))) {
       await db.from("members").update({ password: await hashPassword(password) }).eq("id", m.id);
     }
+    await dropAttempt(attempt);
     await recordAttempt(key, true);
     const { password: _drop, messes, ...member } = m;
     return json(await sessionFor(member, messes));
   }
   if (archived) {
+    await dropAttempt(attempt);
     await recordAttempt(key, true);   // right password: don't count it towards the lockout
     return json({ error: "This account was removed from the mess. Ask the manager to restore it." }, 403);
   }
-  await recordAttempt(key, false);
-  await recordAttempt(userKey, false);
   return json({ error: "Invalid username or password." }, 401);
 }
 
@@ -356,8 +373,11 @@ async function createMess(body: any, ip: string) {
   if (password.length < MIN_PASSWORD || password.length > 256) return json({ error: `Password must be at least ${MIN_PASSWORD} characters.` }, 400);
   // at most 5 new messes per address per 15 minutes (each create counts as an attempt)
   const key = "create:" + ip;
-  if (await tooManyFailures(key)) return json({ error: "Too many attempts — try again later." }, 429);
-  await recordAttempt(key, false);
+  const attempt = await reserveAttempt(key);
+  if (await tooManyFailures(key, MAX_FAILS + 1)) {
+    await dropAttempt(attempt);
+    return json({ error: "Too many attempts — try again later." }, 429);
+  }
   const { count } = await db.from("members").select("id", { count: "exact", head: true }).ilike("username", likeExact(username));
   if ((count ?? 0) > 0) return json({ error: "That username is already taken — choose another." }, 409);
 
@@ -377,15 +397,20 @@ async function changePassword(body: any, auth: string | null) {
   if (next.length < MIN_PASSWORD || next.length > 256) return json({ error: `New password must be at least ${MIN_PASSWORD} characters.` }, 400);
   if (next === current) return json({ error: "New password must be different from the current one." }, 400);
   const key = "pw:" + claims.member_id;
-  if (await tooManyFailures(key)) return json({ error: `Too many attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
+  const attempt = await reserveAttempt(key);
+  if (await tooManyFailures(key, MAX_FAILS + 1)) {
+    await dropAttempt(attempt);
+    return json({ error: `Too many attempts. Try again in ${WINDOW_MIN} minutes.` }, 429);
+  }
   const { data: m } = await db.from("members").select("id, mess_id, name, username, role, left_at, password")
     .eq("id", claims.member_id).maybeSingle();
   if (!m || hasLeft(m.left_at) || m.mess_id !== claims.mess_id) return json({ error: "Please sign in again." }, 401);
-  if (!(await verifyPassword(current, m.password))) { await recordAttempt(key, false); return json({ error: "Current password is incorrect." }, 401); }
+  if (!(await verifyPassword(current, m.password))) return json({ error: "Current password is incorrect." }, 401);
   // Changing the password ends every other session (security-hardening.sql bumps
   // members.session_valid_after), so hand this device a fresh token.
   const { error } = await db.from("members").update({ password: await hashPassword(next) }).eq("id", m.id);
   if (error) return json({ error: "Could not save the new password." }, 500);
+  await dropAttempt(attempt);
   await recordAttempt(key, true);
   // Every other sign-in of this member ends; this device starts a new one.
   await db.from("refresh_tokens").update({ revoked_at: new Date().toISOString() })

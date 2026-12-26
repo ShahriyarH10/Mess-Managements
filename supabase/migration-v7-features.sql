@@ -70,11 +70,7 @@ alter table meal_attendance  enable row level security;
 alter table mess_rules       enable row level security;
 alter table broadcasts       enable row level security;
 
--- Allow anon access (matches existing pattern; app handles auth scoping)
-create policy "allow_anon_all" on audit_log       for all using (true) with check (true);
-create policy "allow_anon_all" on meal_attendance  for all using (true) with check (true);
-create policy "allow_anon_all" on mess_rules       for all using (true) with check (true);
-create policy "allow_anon_all" on broadcasts       for all using (true) with check (true);
+-- No policies here: closed until supabase/security-lockdown.sql adds the per-mess rules.
 
 -- ── 6. Indexes ─────────────────────────────────────────
 create index if not exists idx_attend_member on meal_attendance(member_id, date);

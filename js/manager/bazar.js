@@ -215,7 +215,7 @@ function buildUtilPaymentTable(perHead, payments = {}, messCredit = {}) {
         // Carry-forward reduces what the member owes, not what they paid
         const ownShare = _utShareCtx ? utilShareFor(_utShareCtx.key, _utShareCtx.currentUtilRec, _utShareCtx.previousUtilRec, m) : perHead;
         const effectiveDue = round2(Math.max(0, ownShare - credit));
-        const status  = p.status || "unpaid";
+        const status  = payStatus(p.status);
         const col     = avatarCol(i);
         return `
         <div class="ut-row" id="utr-${m.id}" data-status="${status}">
