@@ -14,7 +14,7 @@ function setup(values, { a = 0, b = 0, failOn, joinedA = "2026-01-01", rent = []
   const c = vm.createContext({
     members, console, window: {}, MONTHS: [], document: { getElementById: el },
     round2: (n) => Math.round(n * 100) / 100, fmtTk: (n) => "৳" + n, auditTk: (n) => "৳" + n,
-    auditName: (x) => x, _decodeName: (x) => x, escapeHtml: (x) => x, cleanText: (x) => x, ic: () => "",
+    auditName: (x) => x, _decodeName: (x) => x, escapeHtml: (x) => x, safeText: (x) => x, cleanText: (x) => x, ic: () => "",
     monthKey: (y, m) => `${y}-${String(m + 1).padStart(2, "0")}`, monthLabelFromKey: (k) => k,
     requireManager: () => true, isMonthLocked: async () => false, toast: (m) => toasts.push(m),
     runOnce: (k, x, fn) => fn(), rentEntryFor: (es, m) => (es || []).find((e) => e.member_id === m.id) || null,

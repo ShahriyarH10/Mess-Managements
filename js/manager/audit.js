@@ -32,7 +32,7 @@ async function renderAuditLog(el) {
       </select>
       <select class="input" id="audit-actor" data-on-change="loadAuditEntries(true)">
         <option value="">Everyone</option>
-        ${members.map(m => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join("")}
+        ${members.map(m => `<option value="${safeText(m.name)}">${safeText(m.name)}</option>`).join("")}
       </select>
       <input type="date" class="input" id="audit-from" value="${monthAgo}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="From"/>
       <input type="date" class="input" id="audit-to" value="${today}" data-on-change="clearAuditRangeSeg();loadAuditEntries(true)" title="To"/>

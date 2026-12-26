@@ -140,6 +140,7 @@ async function loadUtilityGroup(type) {
 
 async function saveUtilityGroup(type) {
   if (!requireManager('saveUtilityGroup')) return;
+  if (hasNegativeAmount(type === "prepaid" ? ["ut-elec", "ut-gas", "ut-wifi"] : ["ut-khala", "ut-other"])) return;
   const { month, year, key } = getUtilityGroupKey(type);
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;
@@ -215,7 +216,7 @@ function buildUtilPaymentTable(perHead, payments = {}, messCredit = {}) {
             <option value="partial" ${status === "partial" ? "selected" : ""}>Partial</option>
             <option value="paid" ${status === "paid" ? "selected" : ""}>Paid</option>
           </select>
-          <input type="text" class="input input-sm ut-note" id="un-${m.id}" placeholder="Note" value="${p.notes || ""}"/>
+          <input type="text" class="input input-sm ut-note" id="un-${m.id}" placeholder="Note" value="${escapeHtml(p.notes || "")}"/>
         </div>`;
       }).join("")}
     </div>`;
@@ -336,6 +337,7 @@ function utStatusChanged(sel) {
 function saveUtilityPayments() { return runOnce("utility-payments", "saveUtilityPayments()", _saveUtilityPayments); }
 async function _saveUtilityPayments() {
   if (!requireManager('saveUtilityPayments')) return;
+  if (hasNegativeAmount(_utList.map(m => "up-" + m.id))) return;
   const { month, year, key } = getPaymentKey();
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;

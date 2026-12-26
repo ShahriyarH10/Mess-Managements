@@ -52,9 +52,9 @@ async function loadRentMonth() {
     const notes=e.notes||"";
     const col=avatarCol(i);
     return `<div class="ut-row rent-row" id="rr-${m.id}" data-status="${status}">
-      <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${escapeHtml(m.name)}${m.room ? `<span class="dk-mini" style="margin-left:4px">· ${escapeHtml(m.room)}</span>` : ""}${used ? `<span class="dk-mini" style="margin-left:4px">· Covered by advance ${fmtTk(used)}</span>` : ""}</div>
-      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" value="${due}" data-used="${used}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
-      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" value="${paid}" data-due="${net}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
+      <div class="dk-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>${safeText(m.name)}${m.room ? `<span class="dk-mini" style="margin-left:4px">· ${safeText(m.room)}</span>` : ""}${used ? `<span class="dk-mini" style="margin-left:4px">· Covered by advance ${fmtTk(used)}</span>` : ""}</div>
+      <div class="ml-amt ut-paid rent-due" data-cap="rent"><span>৳</span><input type="number" class="input input-sm" id="rd-${m.id}" min="0" value="${due}" data-used="${used}" data-on-input="updRentDue('${m.id}')" title="Rent for this month"/></div>
+      <div class="ml-amt ut-paid" data-cap="paid"><span>৳</span><input type="number" class="input input-sm" id="rp-${m.id}" min="0" value="${paid}" data-due="${net}" data-on-input="updRentAutoStatus('${m.id}')" title="Amount paid"/></div>
       <select class="input input-sm ut-status" id="rs-${m.id}" data-on-change="rentStatusChanged('${m.id}')">
         <option value="paid"    ${status==="paid"   ?"selected":""}>Paid</option>
         <option value="partial" ${status==="partial"?"selected":""}>Partial</option>
@@ -138,6 +138,7 @@ function markAllRentPaid() {
 function saveRent() { return runOnce("rent", "saveRent()", _saveRent); }
 async function _saveRent() {
   if (!requireManager('saveRent')) return;
+  if (hasNegativeAmount(members.flatMap(m => ["rd-" + m.id, "rp-" + m.id]))) return;
   const month=parseInt(document.getElementById("rent-month")?.value||0);
   const year=parseInt(document.getElementById("rent-year")?.value||new Date().getFullYear());
   const key=monthKey(year,month);
@@ -187,7 +188,7 @@ async function loadRentHistory() {
     const paid  = es.reduce((s, e) => s + Number(e.paid || 0), 0);
     const rate  = due > 0 ? Math.min(100, Math.round((paid / due) * 100)) : 0;
     const done  = es.filter(e => e.status === "paid").length;
-    const left  = es.filter(e => e.status !== "paid").map(e => escapeHtml(e.name.split(" ")[0]));
+    const left  = es.filter(e => e.status !== "paid").map(e => safeText(String(e.name || "").split(" ")[0]));
     const st    = done === es.length && es.length ? "ok" : paid > 0 ? "mid" : "bad";
     return `<div class="rh-row">
       <div class="rh-month"><b>${monthLabelFromKey(r.month_key)}</b><span>${done}/${es.length} paid</span></div>

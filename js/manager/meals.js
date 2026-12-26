@@ -111,7 +111,7 @@ function buildMealGrid() {
     return `
     <div class="ent-cell${dA && nA ? " ent-off" : ""}">
       <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span>
-        <span class="ent-name">${escapeHtml(m.name)}</span>${dA || nA ? `<span class="badge badge-red">${dA && nA ? "absent" : dA ? "day off" : "night off"}</span>` : ""}</div>
+        <span class="ent-name">${safeText(m.name)}</span>${dA || nA ? `<span class="badge badge-red">${dA && nA ? "absent" : dA ? "day off" : "night off"}</span>` : ""}</div>
       ${step("md-"+m.id, mealDayVals[m.id]??0, dA, ic("sun") + " Day")}
       ${step("mn-"+m.id, mealNightVals[m.id]??0, nA, ic("moon") + " Night")}
     </div>`;
@@ -275,7 +275,7 @@ function loadMealsRecent(all) {
   const recent=[...all].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,10);
   if(!recent.length){ wrap.innerHTML='<div class="empty">No meal entries yet</div>'; return; }
   const cols=members.filter(m=>recent.some(r=>membersOn(r.date,r.meals).includes(m)));
-  wrap.innerHTML=`<table class="ent-tbl"><thead><tr><th>Date</th>${cols.map(m=>`<th title="${escapeHtml(m.name)}" style="text-align:center">${memberInitials(m.id, m.name)}</th>`).join("")}<th style="text-align:right">Total</th><th></th></tr></thead>
+  wrap.innerHTML=`<table class="ent-tbl"><thead><tr><th>Date</th>${cols.map(m=>`<th title="${safeText(m.name)}" style="text-align:center">${memberInitials(m.id, m.name)}</th>`).join("")}<th style="text-align:right">Total</th><th></th></tr></thead>
   <tbody>${recent.map(r=>{ let t=0; const cells=cols.map(m=>{ const v=mealMemberTotal(r.meals||{},m.name); t+=v; return`<td style="text-align:center" class="${v?"":"ent-zero"}">${v||"·"}</td>`; }).join(""); return`<tr><td class="ent-dt">${entNiceDate(r.date)}</td>${cells}<td style="text-align:right"><b>${round2(t)}</b></td><td style="text-align:right"><button class="btn btn-ghost btn-sm btn-icon" data-on-click="delMeal('${r.id}')" title="Delete this day" aria-label="Delete this day">${ic("x")}</button></td></tr>`; }).join("")}</tbody></table>`;
 }
 function loadManagerMealMonths(all) {
@@ -331,7 +331,7 @@ function buildBazarGrid(rec) {
   if(!rec && !Object.values(_bazarLoaded).some(v=>v>0)) _bazarList.forEach(m=>{ keep[m.id]=document.getElementById("bz-"+m.id)?.value||""; });
   _bazarList=membersOn(document.getElementById("bazar-date")?.value||today(), rec);
   g.innerHTML=_bazarList.map((m,i)=>{ const col=avatarCol(i); return `<div class="ent-cell">
-    <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span><span class="ent-name">${escapeHtml(m.name)}</span></div>
+    <div class="ent-who"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(m.id, m.name)}</span><span class="ent-name">${safeText(m.name)}</span></div>
     <div class="ml-amt ent-amt"><span>৳</span><input type="number" class="input" id="bz-${m.id}" min="0" placeholder="0" data-on-input="updBazarSum()"/></div>
   </div>`; }).join("");
   _bazarLoaded={};
@@ -356,6 +356,7 @@ function clearBazar() { _bazarList.forEach(m=>{ const e=document.getElementById(
 async function saveBazar() {
   if (!requireManager('saveBazar')) return;
   const date=document.getElementById("bazar-date")?.value; if(!date){ toast("Select a date"); return; }
+  if(hasNegativeAmount(_bazarList.map(m=>"bz-"+m.id))) return;
   if(_bazarDay!==date){ toast("This day's bazar isn't loaded yet. Pick the date again, then save.","error"); return; }
   const key = date.slice(0,7);
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
@@ -384,7 +385,7 @@ function loadBazarRecent(all) {
     const bt=Object.values(r.bazar||{}).reduce((s,v)=>s+Number(v||0),0);
     return `<div class="ent-bz-row">
       <span class="ent-dt">${entNiceDate(r.date)}</span>
-      <span class="ent-buyers">${buyers.length ? buyers.map(x=>{ const col=avatarCol(x.i); return `<span class="ent-buyer"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(x.m.id, x.m.name)}</span>${escapeHtml(x.m.name.split(" ")[0])} <b>${fmtTk(x.v)}</b></span>`; }).join("") : `<span class="ent-zero">nobody</span>`}</span>
+      <span class="ent-buyers">${buyers.length ? buyers.map(x=>{ const col=avatarCol(x.i); return `<span class="ent-buyer"><span class="dk-av" style="background:${col.bg};color:${col.fg}">${avFace(x.m.id, x.m.name)}</span>${safeText(x.m.name.split(" ")[0])} <b>${fmtTk(x.v)}</b></span>`; }).join("") : `<span class="ent-zero">nobody</span>`}</span>
       <b class="ent-bz-total">${fmtTk(round2(bt))}</b>
       <button class="btn btn-ghost btn-sm btn-icon" data-on-click="delBazar('${r.id}')" title="Delete this day" aria-label="Delete this day">${ic("x")}</button>
     </div>`;
@@ -516,7 +517,7 @@ async function openBazarMonth(key) {
         return `
           <div style="background:var(--bg3);border-radius:8px;padding:9px 11px">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-              <div style="font-size:11px;font-weight:600;color:var(--text2)">${escapeHtml(m.name)}</div>
+              <div style="font-size:11px;font-weight:600;color:var(--text2)">${safeText(m.name)}</div>
               <div style="width:8px;height:8px;border-radius:50%;background:${memberColour[m.name]}"></div>
             </div>
             <div style="font-size:14px;font-weight:700;color:var(--green);margin-bottom:4px">${fmtTk(round2(totals[m.name]||0))}</div>
@@ -547,7 +548,7 @@ async function openBazarMonth(key) {
     <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text3);padding:8px 0 4px;border-top:1px solid var(--border)">
       <span>Colour intensity = spending amount.</span>
       <span>Coloured pips = member split.</span>
-      ${here.map(m => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${memberColour[m.name]}"></span>${escapeHtml(m.name)}</span>`).join("")}
+      ${here.map(m => `<span style="display:flex;align-items:center;gap:4px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${memberColour[m.name]}"></span>${safeText(m.name)}</span>`).join("")}
     </div>
 
     <div class="modal-footer"><button class="btn btn-ghost" data-on-click="closeModal()">Close</button></div>`;
@@ -577,7 +578,7 @@ async function openBazarDayDetail(monthKey, dayStr) {
         const pct = dayTotal > 0 ? Math.round((v / dayTotal) * 100) : 0;
         return `
           <div style="display:flex;align-items:center;gap:10px">
-            <div style="width:90px;font-size:12px;font-weight:600;color:var(--text2);flex-shrink:0">${escapeHtml(m.name)}</div>
+            <div style="width:90px;font-size:12px;font-weight:600;color:var(--text2);flex-shrink:0">${safeText(m.name)}</div>
             <div style="flex:1;height:8px;background:var(--bg3);border-radius:99px;overflow:hidden">
               <div style="height:100%;width:${pct}%;background:${memberColour[m.name]};transition:width .4s"></div>
             </div>

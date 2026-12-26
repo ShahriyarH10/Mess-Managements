@@ -18,13 +18,14 @@ function setup(db, { fail = false } = {}) {
   const c = vm.createContext({
     console, window: {}, members: people, document: { getElementById: el }, today: () => T,
     membersOn: h.get("membersOn"), otherMembersEntries: h.get("otherMembersEntries"),
-    avatarCol: () => ({}), avFace: () => "", escapeHtml: (x) => x, ic: () => "", fmtTk: (n) => "৳" + n, auditTk: (n) => "৳" + n, auditName: (x) => x,
+    avatarCol: () => ({}), avFace: () => "", escapeHtml: (x) => x, safeText: (x) => x, ic: () => "", fmtTk: (n) => "৳" + n, auditTk: (n) => "৳" + n, auditName: (x) => x,
     bazarScanButton: () => "", bazarScanNotice: () => "", round2: (n) => n, toast: (m) => toasts.push(m),
     getClient: () => ({ from: query }), messId: () => 1, mustRead: async (q) => { const r = await q; if (r.error) throw r.error; return r.data; },
     requireManager: () => true, isMonthLocked: async () => false, monthLabelFromKey: (k) => k,
     auditDiffs: () => [], logAudit: async () => {}, auditLine: () => "", historyRows: async () => [], summarizeMonths: () => [], buildMonthHistory: () => "",
     dbUpsertBazar: async (d, b) => { db[d] = { ...b }; },
   });
+  vm.runInContext(String(h.get("hasNegativeAmount")), c);
   vm.runInContext(src, c);
   vm.runInContext("refreshBazarLists = async () => {};", c);
   const open = async () => { el("bazar-date").value = T; await c.renderBazar(el("page")); };
@@ -76,4 +77,13 @@ test("Clear then Save still sets saved amounts to 0", async () => {
   s.c.clearBazar();
   await s.c.saveBazar();
   assert.deepEqual(plain(s.db[T]), { A: 0, B: 0 });
+});
+
+test("a negative amount is refused and the saved bazar is left alone", async () => {
+  const s = setup({ [T]: { A: 500, B: 0 } });
+  await s.open();
+  Object.assign(s.el("bz-B"), { value: "-100", focus() {} });
+  await s.c.saveBazar();
+  assert.deepEqual(plain(s.db[T]), { A: 500, B: 0 });
+  assert.match(s.toasts.at(-1), /negative/);
 });

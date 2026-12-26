@@ -155,8 +155,8 @@ function renderRolesList() {
     return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
       <div class="avatar" style="background:${col.bg};color:${col.fg};width:34px;height:34px;font-size:11px;flex-shrink:0">${avFace(m.id, m.name)}</div>
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600">${escapeHtml(m.name)}</div>
-        <div style="font-size:11px;color:var(--text3)">@${escapeHtml(m.username)}</div>
+        <div style="font-weight:600">${safeText(m.name)}</div>
+        <div style="font-size:11px;color:var(--text3)">@${safeText(m.username)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
         ${isMgr ? `<span class="badge badge-gold">${ic("crown")} Manager</span>` :
@@ -257,14 +257,14 @@ function memberModalHTML(m) {
       <div class="mm-photo-hint">Cropped to a square and resized — any JPG or PNG works.</div>
     </div>
   </div>
-  <div class="field"><label>Full name *</label><input type="text" class="input" id="mm-name" value="${escapeHtml(m?.name||"")}" placeholder="e.g. Rakib Hasan"/></div>
+  <div class="field"><label>Full name *</label><input type="text" class="input" id="mm-name" value="${safeText(m?.name||"")}" placeholder="e.g. Rakib Hasan"/></div>
   <div class="grid-2">
-    <div class="field"><label>Username *</label><input type="text" class="input" id="mm-user" value="${escapeHtml(m?.username||"")}" placeholder="e.g. rakib"/></div>
+    <div class="field"><label>Username *</label><input type="text" class="input" id="mm-user" value="${safeText(m?.username||"")}" placeholder="e.g. rakib"/></div>
     <div class="field"><label>Password ${m ? "(leave blank to keep)" : "*"}</label><input type="password" class="input" id="mm-pass" value="" placeholder="${m ? "Leave blank to keep" : "min 6 chars"}"/></div>
   </div>
-  <div class="field"><label>Room</label><input type="text" class="input" id="mm-room" value="${escapeHtml(m?.room||"")}" placeholder="Room 3A"/></div>
+  <div class="field"><label>Room</label><input type="text" class="input" id="mm-room" value="${safeText(m?.room||"")}" placeholder="Room 3A"/></div>
   <div class="grid-2">
-    <div class="field"><label>Phone</label><input type="text" class="input" id="mm-phone" value="${escapeHtml(m?.phone||"")}" placeholder="017xxxxxxxx"/></div>
+    <div class="field"><label>Phone</label><input type="text" class="input" id="mm-phone" value="${safeText(m?.phone||"")}" placeholder="017xxxxxxxx"/></div>
     <div class="field"><label>Joined date</label><input type="date" class="input" id="mm-joined" value="${m ? (m.joined||"") : today()}"/></div>
   </div>
   <div style="font-size:11px;color:var(--text3);margin:-6px 0 10px">Joined date = first day they live here. They share bills (khala, other, utilities) only from that month on — e.g. set 1 Jan for someone moving in for January.</div>
@@ -278,7 +278,7 @@ function openAddMemberModal() {
 }
 function openEditMemberModal(id) {
   const m = members.find(x => x.id === id); if (!m) return;
-  document.getElementById("modal-content").innerHTML = `<div class="modal-title">Edit ${escapeHtml(m.name)}</div><div class="modal-sub">Update account details</div>${memberModalHTML(m)}<div class="modal-footer"><button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button><button class="btn btn-primary" data-on-click="updateMember('${m.id}')">Save changes</button></div>`;
+  document.getElementById("modal-content").innerHTML = `<div class="modal-title">Edit ${safeText(m.name)}</div><div class="modal-sub">Update account details</div>${memberModalHTML(m)}<div class="modal-footer"><button class="btn btn-ghost" data-on-click="closeModal()">Cancel</button><button class="btn btn-primary" data-on-click="updateMember('${m.id}')">Save changes</button></div>`;
   openModal();
 }
 function getMemberFormData(existingRole) {
@@ -397,7 +397,7 @@ async function openLeavingFlow(id) {
   const netLabel = net > 0 ? `Owes ${fmtTk(net)}` : net < 0 ? `Mess owes them ${fmtTk(Math.abs(net))}` : "Fully settled " + ic("check") + "";
 
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">Remove ${escapeHtml(m.name)}</div>
+    <div class="modal-title">Remove ${safeText(m.name)}</div>
     <div class="modal-sub">Final settlement check — they'll be archived, and all their records kept</div>
 
     <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;margin-bottom:16px">
@@ -465,7 +465,7 @@ function openManagerResetPasswordModal(memberId) {
   const member = members.find(m => m.id === memberId);
   if (!member) { toast("Member not found", "error"); return; }
   document.getElementById("modal-content").innerHTML = `
-    <div class="modal-title">${ic("key")} Reset Password — ${escapeHtml(member.name)}</div>
+    <div class="modal-title">${ic("key")} Reset Password — ${safeText(member.name)}</div>
     <div class="modal-sub">Set a new password for this member.</div>
     <div class="field"><label>New password *</label><input type="password" class="input" id="mrp-new" placeholder="Min 8 characters" autocomplete="new-password"/></div>
     <div class="field"><label>Confirm new password *</label><input type="password" class="input" id="mrp-confirm" placeholder="Repeat new password" autocomplete="new-password"/></div>
