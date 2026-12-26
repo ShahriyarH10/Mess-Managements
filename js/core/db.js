@@ -257,51 +257,6 @@ async function dbSetAdvance(id, amount) {
   }
 }
 
-/* ── Announcements ── */
-async function dbSaveAnnouncement(row) {
-  if (row.id) {
-    const { error } = await getClient().from("announcements").update({ title: row.title, body: row.body, pinned: row.pinned }).eq("id", row.id).eq("mess_id", messId());
-    if (error) throw error;
-  } else {
-    const { error } = await getClient().from("announcements").insert({
-      mess_id: messId(), title: row.title, body: row.body,
-      pinned: row.pinned || false, author: currentUser.name,
-    });
-    if (error) throw error;
-  }
-}
-
-async function dbDeleteAnnouncement(id) {
-  const { error } = await getClient().from("announcements").delete().eq("id", id).eq("mess_id", messId());
-  if (error) throw error;
-}
-
-/* ── Chores ── */
-async function dbGetChores() {
-  const { data, error } = await getClient().from("chores").select("*").eq("mess_id", messId()).order("created_at");
-  if (error) throw error;
-  return sanitize(data || []);
-}
-
-async function dbSaveChore(row) {
-  if (row.id) {
-    const { error } = await getClient().from("chores").update({ task: row.task, assignee: row.assignee, frequency: row.frequency, status: row.status }).eq("id", row.id).eq("mess_id", messId());
-    if (error) throw error;
-  } else {
-    const { error } = await getClient().from("chores").insert({
-      mess_id: messId(), task: row.task, assignee: row.assignee,
-      frequency: row.frequency || "daily", status: row.status || "pending",
-    });
-    if (error) throw error;
-  }
-}
-
-async function dbDeleteChore(id) {
-  const { error } = await getClient().from("chores").delete().eq("id", id).eq("mess_id", messId());
-  if (error) throw error;
-}
-
-/* ── Notifications ── */
 /* ── Notifications / Activity Log ── */
 async function dbGetNotifications(statusFilter) {
   let q = getClient()

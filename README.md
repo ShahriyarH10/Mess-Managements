@@ -480,7 +480,7 @@ MessManager-v6/
 - Personal dashboard showing their own net payable, meal activity, and mess snapshot
 - Can submit meal/bazar/bill requests (pending manager approval)
 - Can mark absence ranges in the Meal Log section
-- Can view announcements, chore roster, and mess info
+- Can view notices and mess info
 
 ---
 
