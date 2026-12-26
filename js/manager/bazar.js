@@ -5,16 +5,6 @@
 async function renderUtility(el) {
   const n    = new Date();
   const opts = buildMonthOptions(n.getMonth(), n.getFullYear());
-  // khala / other are billed a month late, so that card opens on last month, as its title says
-  const last = previousMonth(n.getMonth(), n.getFullYear());
-  const lastOpts = buildMonthOptions(last.month, last.year);
-
-  const monthPick = (prefix, onLoad, what, o = opts) => `
-    <div class="ut-pick">
-      <select class="input" id="${prefix}-month" aria-label="${what} month">${o.monthOptions}</select>
-      <select class="input" id="${prefix}-year" aria-label="${what} year">${o.yearOptions}</select>
-      <button class="btn btn-ghost btn-sm" data-on-click="${onLoad}">Load</button>
-    </div>`;
   const billField = (id, icon, label) => `
     <div class="field ut-field"><label>${icon} ${label}</label>
       <div class="ml-amt"><span>৳</span><input type="number" class="input" id="${id}" min="0" placeholder="0" data-on-input="updUtilityPreview()"/></div></div>`;
@@ -25,14 +15,17 @@ async function renderUtility(el) {
       <div class="page-title">Utility Entry</div>
       <div class="page-sub">Enter the month's bills and correct paid totals — record cash in Collect Payment to give a receipt</div>
     </div>
+    <div class="topbar-actions"><div class="ut-pick">
+      <select class="input" id="ut-month" aria-label="Settlement month" data-on-change="loadUtilityMonth()">${opts.monthOptions}</select>
+      <select class="input" id="ut-year" aria-label="Settlement year" data-on-change="loadUtilityMonth()">${opts.yearOptions}</select>
+    </div></div>
   </div>
   <div class="content dk">
 
     <div class="ut-bills">
       <div class="card ut-bill ut-pre">
-        <div class="dk-card-title"><span>${ic("calendar")} Prepaid · this month</span></div>
-        <div class="ut-help">Electricity, gas and WiFi for the <b>current</b> settlement month.</div>
-        ${monthPick("ut-pre", "loadUtilityGroup('prepaid')", "Prepaid bills")}
+        <div class="dk-card-title"><span>${ic("calendar")} Prepaid · <span id="ut-pre-label">this month</span></span></div>
+        <div class="ut-help">Electricity, gas and WiFi for the <b>selected</b> month.</div>
         <div class="ut-fields">
           ${billField("ut-elec", ic("zap"), "Electricity")}
           ${billField("ut-gas", ic("flame"), "Gas")}
@@ -45,9 +38,8 @@ async function renderUtility(el) {
       </div>
 
       <div class="card ut-bill ut-post">
-        <div class="dk-card-title"><span>${ic("clock")} Postpaid · last month</span></div>
-        <div class="ut-help">Khala and other costs for the <b>previous</b> month — charged in the next settlement.</div>
-        ${monthPick("ut-post", "loadUtilityGroup('postpaid')", "Postpaid bills", lastOpts)}
+        <div class="dk-card-title"><span>${ic("clock")} Postpaid · <span id="ut-post-label">last month</span></span></div>
+        <div class="ut-help">Khala and other costs for the month <b>before</b> it — charged in this settlement.</div>
         <div class="ut-fields ut-fields-2">
           ${billField("ut-khala", ic("cook"), "Khala")}
           ${billField("ut-other", ic("box"), "Other")}
@@ -60,7 +52,7 @@ async function renderUtility(el) {
     </div>
 
     <div class="card">
-      <div class="dk-card-title"><span>${ic("card")} Member payments</span>${monthPick("ut-pay", "loadUtilityPayments()", "Member payments")}</div>
+      <div class="dk-card-title"><span>${ic("card")} Member payments</span></div>
       <div class="ut-help">Each member owes this month's prepaid + last month's postpaid, split equally. Type what someone paid and their status updates itself.</div>
 
       <div id="ut-summary-bar" style="display:none" class="ut-summary">
@@ -74,10 +66,7 @@ async function renderUtility(el) {
       </div>
 
       <div id="ut-payment-table">
-        <div class="empty" style="padding:24px;text-align:center">
-          <div style="font-size:24px;margin-bottom:6px;color:var(--text3)">${ic("card")}</div>
-          Pick a month and press <b>Load</b> to manage payments
-        </div>
+        <div class="loading"><div class="spinner"></div>Loading…</div>
       </div>
 
       <div id="ut-payment-actions" style="display:none" class="ent-foot">
@@ -92,23 +81,64 @@ async function renderUtility(el) {
     </div>
   </div>`;
 
-  await loadUtilityGroup("prepaid");
-  await loadUtilityGroup("postpaid");
-  await loadUtilityPayments();
+  _utMonth = null;
+  await loadUtilityMonth();
   await loadUtilHistory();
 }
 
+/* The settlement month the page is showing. Set only once that month's data is in the
+   boxes, so a save can never write one month's numbers into another. */
+let _utMonth = null;
+
+function getPaymentKey() {
+  if (_utMonth) return _utMonth;
+  const n = new Date();
+  return { month: n.getMonth(), year: n.getFullYear(), key: monthKey(n.getFullYear(), n.getMonth()) };
+}
+
+/* Prepaid bills belong to the settlement month, postpaid ones to the month before it. */
 function getUtilityGroupKey(type) {
-  const prefix = type === "postpaid" ? "ut-post" : "ut-pre";
-  const month = parseInt(document.getElementById(prefix + "-month")?.value ?? new Date().getMonth());
-  const year  = parseInt(document.getElementById(prefix + "-year")?.value  ?? new Date().getFullYear());
+  const pick = getPaymentKey();
+  return type === "postpaid" ? previousMonth(pick.month, pick.year) : pick;
+}
+
+function _pickedUtilityMonth() {
+  const m = document.getElementById("ut-month"), y = document.getElementById("ut-year");
+  if (!m || !y) return null;
+  const month = Number(m.value), year = Number(y.value);
   return { month, year, key: monthKey(year, month) };
 }
 
-function getPaymentKey() {
-  const month = parseInt(document.getElementById("ut-pay-month")?.value ?? new Date().getMonth());
-  const year  = parseInt(document.getElementById("ut-pay-year")?.value  ?? new Date().getFullYear());
-  return { month, year, key: monthKey(year, month) };
+/* That month's utility record and the one before it. */
+function _readUtilityPair(key) {
+  const read = k => mustRead(getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", k).maybeSingle());
+  return Promise.all([read(key), read(previousMonthFromKey(key).key)]);
+}
+
+/* One picker drives the whole page: prepaid, postpaid (month before) and payments. */
+async function loadUtilityMonth() {
+  const pick = _pickedUtilityMonth();
+  if (!pick) return;
+  let current, previous;
+  try { [current, previous] = await _readUtilityPair(pick.key); }
+  catch (e) {
+    if (_pickedUtilityMonth()?.key !== pick.key) return;
+    if (_utMonth) { // put the picker back on the month still shown
+      document.getElementById("ut-month").value = String(_utMonth.month);
+      document.getElementById("ut-year").value  = String(_utMonth.year);
+    }
+    toast("Error: " + e.message, "error");
+    return;
+  }
+  if (_pickedUtilityMonth()?.key !== pick.key) return; // another month was picked meanwhile
+  _utMonth = pick;
+  const fill = (keys, bills) => keys.forEach(k => { const i = document.getElementById("ut-" + k); if (i) i.value = bills?.[k] || ""; });
+  fill(["elec", "gas", "wifi"], current?.bills);
+  fill(["khala", "other"], previous?.bills);
+  document.getElementById("ut-pre-label").textContent  = monthLabelFromKey(pick.key);
+  document.getElementById("ut-post-label").textContent = monthLabelFromKey(previousMonthFromKey(pick.key).key);
+  updUtilityPreview();
+  showUtilityPayments(pick.key, current, previous);
 }
 
 function updUtilityPreview() {
@@ -129,46 +159,25 @@ function updUtilityPreview() {
   set("ut-post-total", postTotal); set("ut-post-share", postShare);
 }
 
-async function loadUtilityGroup(type) {
-  const { key } = getUtilityGroupKey(type);
-  const { data: rec } = await getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", key).maybeSingle();
-  const bills = rec?.bills || {};
-  if (type === "prepaid") {
-    ["elec", "gas", "wifi"].forEach(k => { const i = document.getElementById("ut-" + k); if (i) i.value = bills[k] || ""; });
-  } else {
-    ["khala", "other"].forEach(k => { const i = document.getElementById("ut-" + k); if (i) i.value = bills[k] || ""; });
-  }
-  updUtilityPreview();
-}
-
 async function saveUtilityGroup(type) {
   if (!requireManager('saveUtilityGroup')) return;
   if (hasNegativeAmount(type === "prepaid" ? ["ut-elec", "ut-gas", "ut-wifi"] : ["ut-khala", "ut-other"])) return;
+  if (!_utMonth) { toast("This month hasn't loaded yet", "error"); return; }
   const { month, year, key } = getUtilityGroupKey(type);
+  // read the boxes now: the picker could change them while the checks below run
+  const typed = {};
+  (type === "prepaid" ? ["elec", "gas", "wifi"] : ["khala", "other"])
+    .forEach(k => { typed[k] = parseFloat(document.getElementById("ut-" + k)?.value || 0); });
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;
   try { rec = await mustRead(getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", key).maybeSingle()); }
   catch (e) { toast("Error: " + e.message, "error"); return; }
-  const bills = { ...(rec?.bills || {}) };
-  if (type === "prepaid") {
-    bills.elec = parseFloat(document.getElementById("ut-elec")?.value || 0);
-    bills.gas  = parseFloat(document.getElementById("ut-gas")?.value  || 0);
-    bills.wifi = parseFloat(document.getElementById("ut-wifi")?.value || 0);
-  } else {
-    bills.khala = parseFloat(document.getElementById("ut-khala")?.value || 0);
-    bills.other = parseFloat(document.getElementById("ut-other")?.value || 0);
-  }
+  const bills = { ...(rec?.bills || {}), ...typed };
   try {
     await dbUpsertUtility(month, year, key, bills, rec?.payments || {});
     const billKeys = type === "prepaid" ? [["elec", "Electricity"], ["gas", "Gas"], ["wifi", "Wi-Fi"]] : [["khala", "Khala"], ["other", "Other"]];
     const diffs = auditDiffs(billKeys.map(([k, l]) => [l, auditTk(rec?.bills?.[k]), auditTk(bills[k])]));
     if (diffs.length) await logAudit(rec ? "update" : "create", "utility", key, auditLine(`${type === "prepaid" ? "Prepaid" : "Postpaid"} bills ${monthLabelFromKey(key)}`, diffs), { changes: diffs });
-    if (type === "postpaid") {
-      const target = nextMonth(month, year);
-      setPaymentMonth(target.month, target.year);
-    } else {
-      setPaymentMonth(month, year);
-    }
     toast(type === "prepaid" ? "Prepaid utility saved" : "Postpaid utility saved for next month settlement", "success");
     await loadUtilityPayments();
     await loadUtilHistory();
@@ -278,18 +287,14 @@ function updateSummaryBar(perHead, payments, messCredit = {}) {
   updateSummaryTotals(perHead, messCredit);
 }
 
+/* Refresh the payments table after a bill is saved, leaving the bill boxes alone. */
 async function loadUtilityPayments() {
   const { key } = getPaymentKey();
-  const prev = previousMonthFromKey(key);
+  const [current, previous] = await _readUtilityPair(key);
+  if (getPaymentKey().key === key) showUtilityPayments(key, current, previous);
+}
 
-  const [currentRes, previousRes] = await Promise.all([
-    getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", key).maybeSingle(),
-    getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", prev.key).maybeSingle(),
-  ]);
-
-  const currentUtilRec  = currentRes.data;
-  const previousUtilRec = previousRes.data;
-
+function showUtilityPayments(key, currentUtilRec, previousUtilRec) {
   const currentPrepaid   = utilTotalFromBills(currentUtilRec?.bills  || {}, UTIL_PREPAID_KEYS);
   const previousPostpaid = utilTotalFromBills(previousUtilRec?.bills || {}, UTIL_POSTPAID_KEYS);
   const totalPayable     = round2(currentPrepaid + previousPostpaid);
@@ -341,25 +346,27 @@ function saveUtilityPayments() { return runOnce("utility-payments", "saveUtility
 async function _saveUtilityPayments() {
   if (!requireManager('saveUtilityPayments')) return;
   if (hasNegativeAmount(_utList.map(m => "up-" + m.id))) return;
+  if (!_utMonth) { toast("This month hasn't loaded yet", "error"); return; }
   const { month, year, key } = getPaymentKey();
+  // read the rows now: the picker could change them while the checks below run
+  const rows = _utList.map(m => ({
+    name:   m.name,
+    paid:   parseFloat(document.getElementById("up-"  + m.id)?.value || 0),
+    status: document.getElementById("ust-" + m.id)?.value || "unpaid",
+    notes:  cleanText(document.getElementById("un-"  + m.id)?.value || ""),
+  }));
   if (await isMonthLocked(key)) { toast(monthLabelFromKey(key) + " is locked — unlock it first", "error"); return; }
   let rec;
   try { rec = await mustRead(getClient().from("utility_payments").select("*").eq("mess_id", messId()).eq("month_key", key).maybeSingle()); }
   catch (e) { toast("Error: " + e.message, "error"); return; }
   const old = rec?.payments || {};
   const payments = { ...old };
-  _utList.forEach(m => {
-    payments[m.name] = {
-      ...(old[m.name] || {}),   // keep meal_paid / prev_due_paid written by Collect Payment
-      paid:   parseFloat(document.getElementById("up-"  + m.id)?.value || 0),
-      status: document.getElementById("ust-" + m.id)?.value || "unpaid",
-      notes:  cleanText(document.getElementById("un-"  + m.id)?.value || ""),
-    };
-  });
+  // keep meal_paid / prev_due_paid written by Collect Payment
+  rows.forEach(({ name, ...row }) => { payments[name] = { ...(old[name] || {}), ...row }; });
   try {
     await dbUpsertUtility(month, year, key, rec?.bills || {}, payments);
     // Corrections only — no receipts here; cash is recorded in Collect Payment.
-    const diffs = auditDiffs(_utList.map(m => [`${auditName(m.name)} paid`, auditTk(old[m.name]?.paid), auditTk(payments[m.name].paid)]));
+    const diffs = auditDiffs(rows.map(m => [`${auditName(m.name)} paid`, auditTk(old[m.name]?.paid), auditTk(payments[m.name].paid)]));
     if (diffs.length) await logAudit("update", "utility", key, auditLine(`Utility payments ${monthLabelFromKey(key)}`, diffs), { changes: diffs });
     toast("Utility payments saved", "success");
     await loadUtilHistory();
