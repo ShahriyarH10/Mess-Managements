@@ -97,8 +97,14 @@
       log(!bad && errors.length === 0, "manager page " + p + (errors.length ? "  ← " + errors.join(" | ") : bad ? "  ← " + txt.slice(0, 120) : ""));
       scanHandlers(); scanLabels(p);
       if (p === "utility") {
-        const last = (new Date().getMonth() + 11) % 12;
-        log(Number(D().getElementById("ut-post-month").value) === last, "postpaid card opens on last month");
+        const text = id => D().getElementById(id).textContent, now = new Date();
+        const label = d => W().monthLabelFromKey(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+        log(text("ut-post-label") === label(new Date(now.getFullYear(), now.getMonth() - 1, 1)), "postpaid card opens on last month");
+        // one picker: January's postpaid bills are the previous December's
+        const pick = D().getElementById("ut-month"), y = now.getFullYear();
+        pick.value = "0"; pick.dispatchEvent(new (W().Event)("change", { bubbles: true })); await sleep(400);
+        log(text("ut-pre-label") === label(new Date(y, 0, 1)) && text("ut-post-label") === label(new Date(y - 1, 11, 1)),
+          `one picker sets both cards (${text("ut-pre-label")} / ${text("ut-post-label")})`);
       }
     }
 

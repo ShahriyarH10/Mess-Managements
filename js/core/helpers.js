@@ -518,13 +518,6 @@ function previousMonthFromKey(key) {
   return previousMonth(monthIndexFromKey(key), yearFromKey(key));
 }
 
-function setPaymentMonth(month, year) {
-  const m = document.getElementById("ut-pay-month");
-  const y = document.getElementById("ut-pay-year");
-  if (m) m.value = String(month);
-  if (y) y.value = String(year);
-}
-
 function calcSettlementSourceKey(settlementMonth, settlementYear) {
   return previousMonth(settlementMonth, settlementYear).key;
 }

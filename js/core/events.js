@@ -47,7 +47,7 @@
     "doExportCsv", "doExportReport", "doLogin", "doLogout", "doManagerResetPassword", "doTransferRole", "fillBpDue",
     "fillMyBazarFromDate", "fillMyMealFromDate", "filterAuditCategory", "insertMd", "loadAbsenceCalendar",
     "loadAuditEntries", "loadBazarDate", "loadCollectMonth", "loadGivePayment", "loadLog", "loadMealDate",
-    "loadMessOverview", "loadMyMonthLog", "loadRentMonth", "loadUtilityGroup", "loadUtilityPayments",
+    "loadMessOverview", "loadMyMonthLog", "loadRentMonth", "loadUtilityMonth",
     "markAbsenceRange", "markAllNotificationsSeen", "markAllRentPaid", "markAllUtilPaid",
     "markNotificationSeen", "markRulesDirty", "navigate", "onBazarReceiptPicked", "onCollectAmtInput",
     "onGiveAmtInput", "onReturnAmtInput", "onUtilPaidInput", "openAddMemberModal", "openBazarDayDetail",
