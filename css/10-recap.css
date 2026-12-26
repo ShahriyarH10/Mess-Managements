@@ -3,13 +3,13 @@
    Each slide takes the app's own category colour (--rc).
 ══════════════════════════════════════════════ */
 .rc-card{display:flex;align-items:center;gap:18px;border-color:color-mix(in srgb,var(--accent) 40%,var(--border));}
-.rc-card-year{font-family:var(--font-serif);font-size:38px;line-height:1;color:var(--accent);}
+.rc-card-year{font-family:var(--font-serif);font-size:38px;line-height:1;color:var(--accent-text);}
 .rc-card-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:13px;}
 .rc-card-txt b{font-size:15px;font-weight:600;}
 .rc-card-txt span{color:var(--text2);}
 
 #recap,.rc-leaving{
-  --rc:var(--accent);
+  --rc:var(--accent-text);
   position:fixed;inset:0;z-index:900;display:flex;flex-direction:column;
   background:color-mix(in srgb,var(--rc) 20%,var(--bg));overflow:hidden;color:var(--text);
   transition:background-color .6s var(--ease-spring);animation:rcIn .35s ease both;

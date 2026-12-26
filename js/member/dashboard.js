@@ -799,7 +799,7 @@ async function loadMyProfile(member) {
   const whatIOweHTML = buildWhatIOweHTML(member, allM, allB, profRentRes, curUtilRec, prevUtilRec, curM, curY, prevDueForOwe);
   const isMultiPeriod = (period !== "1" && period !== "last");
   const multiPeriodBanner = isMultiPeriod ? `
-    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:12px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px">
+    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:9px 13px;margin-bottom:12px;font-size:12px;color:var(--accent-text);display:flex;align-items:center;gap:8px">
       ${ic("info")} <span>Stats cover <b>${periodLabel}</b>. 
       Net payable and "What I Owe" are always pinned to the <b>latest settlement month (${monthLabelFromKey(curKey)})</b>.</span>
     </div>` : "";

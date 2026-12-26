@@ -415,14 +415,14 @@ async function openLeavingFlow(id) {
     </div>
 
     ${net !== 0 ? `
-    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--accent)">
+    <div style="background:var(--accent-bg);border:1px solid rgba(212,168,83,.25);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--accent-text)">
       ${ic("alert", "ic-amber")} This member has an outstanding balance. Settle it before removing, or proceed anyway — the balance stays on record if they're restored later.
     </div>` : `
     <div style="background:var(--green-bg);border:1px solid rgba(76,175,130,.25);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--green)">
       ${ic("check")} Balance is clear — safe to remove.
     </div>`}
 
-    ${Number(m.advance) > 0 ? `<div style="font-size:12px;color:var(--accent);margin-bottom:12px">${ic("alert", "ic-amber")} Their advance of ${fmtTk(Number(m.advance))} will not be used. If someone is taking their place, use Replace instead.</div>` : ""}
+    ${Number(m.advance) > 0 ? `<div style="font-size:12px;color:var(--accent-text);margin-bottom:12px">${ic("alert", "ic-amber")} Their advance of ${fmtTk(Number(m.advance))} will not be used. If someone is taking their place, use Replace instead.</div>` : ""}
     <div class="field">
       <label>Last day living here</label>
       <input type="date" class="input" id="leave-date" value="${today()}"/>

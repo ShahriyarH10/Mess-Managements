@@ -207,7 +207,7 @@ async function loadAbsenceCalendar() {
         // Past day with no meal data logged at all — show "No data", NOT "All ate"
         content = `<div style="font-size:9px;color:var(--text3);margin-top:5px;opacity:.6;font-style:italic">No data</div>`;
       } else if (isToday) {
-        content = `<div style="font-size:9px;color:var(--accent);margin-top:5px;font-weight:600">Today</div>`;
+        content = `<div style="font-size:9px;color:var(--accent-text);margin-top:5px;font-weight:600">Today</div>`;
       } else {
         content = `<div style="font-size:9px;color:var(--text3);margin-top:5px;opacity:.4">—</div>`;
       }

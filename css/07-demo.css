@@ -18,19 +18,19 @@ body.is-demo .demo-only{display:block;}
 body.is-demo .demo-only-inline{display:inline-flex;}
 body.is-demo #sidebar-change-pw,body.is-demo [data-page="change-pw"]{display:none !important;}
 .demo-tools{margin-bottom:8px;padding:8px;border:1px dashed rgba(212,168,83,.35);border-radius:var(--radius-sm);background:var(--accent-bg);}
-.demo-tag{font-size:10px;letter-spacing:.12em;font-weight:600;color:var(--accent);margin:0 2px 6px;}
+.demo-tag{font-size:10px;letter-spacing:.12em;font-weight:600;color:var(--accent-text);margin:0 2px 6px;}
 .demo-tools .nav-item{color:var(--text2);margin-bottom:2px;padding:6px 8px;font-size:12px;}
-.demo-badge{align-items:center;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--accent);background:var(--accent-bg);border:1px solid rgba(212,168,83,.3);border-radius:99px;padding:2px 8px;}
+.demo-badge{align-items:center;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--accent-text);background:var(--accent-bg);border:1px solid rgba(212,168,83,.3);border-radius:99px;padding:2px 8px;}
 
 /* Demo role picker */
 .demo-card{max-width:760px !important;}
 .demo-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:20px 0 6px;}
 .demo-role{display:flex;flex-direction:column;gap:6px;padding:18px;border:1px solid var(--border2);border-radius:var(--radius);background:var(--bg3);color:var(--text);transition:transform .15s,border-color .15s,box-shadow .15s;}
 .demo-role:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 8px 24px var(--shadow);text-decoration:none;}
-.demo-role-title{font-family:var(--font-serif);font-size:20px;color:var(--accent);}
+.demo-role-title{font-family:var(--font-serif);font-size:20px;color:var(--accent-text);}
 .demo-role-blurb{font-size:13px;color:var(--text2);line-height:1.5;}
 .demo-role ul{margin:6px 0 10px 16px;padding:0;font-size:12px;color:var(--text3);line-height:1.7;}
-.demo-role-cta{margin-top:auto;font-size:13px;font-weight:500;color:var(--accent);}
+.demo-role-cta{margin-top:auto;font-size:13px;font-weight:500;color:var(--accent-text);}
 .demo-note{font-size:12px;color:var(--text3);text-align:center;margin-top:14px;line-height:1.6;}
 .demo-note code,.demo-login code{background:var(--bg4);padding:1px 6px;border-radius:5px;font-size:11px;color:var(--text);}
 .demo-login{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);}

@@ -71,7 +71,7 @@ function buildReturnTable() {
   const avatarColors = [
     {bg:'rgba(76,175,130,.15)',color:'var(--green)'},
     {bg:'rgba(91,155,213,.15)',color:'var(--blue)'},
-    {bg:'rgba(212,168,83,.15)',color:'var(--accent)'},
+    {bg:'rgba(212,168,83,.15)',color:'var(--accent-text)'},
     {bg:'rgba(167,139,250,.15)',color:'var(--purple)'},
     {bg:'rgba(224,82,82,.15)',color:'var(--red)'},
   ];

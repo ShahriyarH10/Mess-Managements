@@ -26,7 +26,7 @@
 
 /* Mobile landing nav drawer */
 .land-nav-hamburger{display:none;background:none;border:1px solid var(--border2);border-radius:var(--radius-sm);width:34px;height:34px;cursor:pointer;color:var(--text2);align-items:center;justify-content:center;transition:all .2s;margin-left:4px;}
-.land-nav-hamburger:hover{color:var(--accent);border-color:var(--accent);}
+.land-nav-hamburger:hover{color:var(--accent-text);border-color:var(--accent);}
 /* Show hamburger on landing mobile (after the base rule so it wins) */
 @media(max-width:900px){ .land-nav-hamburger{display:flex;} }
 .land-mobile-drawer{display:none;position:fixed;inset:0;z-index:200;}

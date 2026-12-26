@@ -59,8 +59,9 @@ function avatarCol(idOrIndex) {
     for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
     p = PALETTE[Math.abs(h) % PALETTE.length];
   }
-  // a translucent tint of the member's colour reads well on dark and light backgrounds
-  return { bg: p.fg + "2e", fg: p.fg };
+  // a translucent tint of the member's colour, with the initials in a readable shade of it
+  // for the current theme (--av-hue / --av-ink in css/01-variables.css)
+  return { bg: p.fg + "2e", fg: `color-mix(in srgb, ${p.fg} var(--av-hue), var(--av-ink))` };
 }
 
 function escapeHtml(v) {

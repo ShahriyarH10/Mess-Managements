@@ -41,7 +41,7 @@ function renderLog(el) {
         <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);color:var(--green);font-weight:600">
           ${ic("checkCircle", "ic-green")} Credits (deducted): Bazar spent + Meal cash + Rent paid + Utility paid + ${ic("undo")} Carry-forward credit
         </div>
-        <div style="margin-top:6px;background:var(--accent-bg);border-radius:6px;padding:8px 12px;font-weight:600;color:var(--accent)">
+        <div style="margin-top:6px;background:var(--accent-bg);border-radius:6px;padding:8px 12px;font-weight:600;color:var(--accent-text)">
           Net = Meal cost + Khala + Other + Rent + Elec/Gas/WiFi − Bazar − Meal paid − Rent paid − Util paid − Carried fwd + Prev due
         </div>
       </div>

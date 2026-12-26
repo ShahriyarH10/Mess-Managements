@@ -243,7 +243,7 @@ function buildGivePayment() {
     ${_gpLine("Utility", r.utilRem)}
     ${_gpLine("Meal balance", r.mealRem, r.mealRem < 0)}
 
-    ${ctx.waiting > 0 ? `<div style="background:var(--accent-bg);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:12px;font-weight:600;color:var(--accent)">
+    ${ctx.waiting > 0 ? `<div style="background:var(--accent-bg);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:12px;font-weight:600;color:var(--accent-text)">
       ${fmtTk(ctx.waiting)} is waiting for the manager to confirm.</div>` : ""}
 
     ${settled ? `
